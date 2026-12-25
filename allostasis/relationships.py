@@ -1,0 +1,188 @@
+"""How a character sees the people and animals in their life.
+
+One record each: warmth, trust, tension and a sentence in the character's own
+words. Moments move the numbers in small steps; the sentence is only rewritten
+by reflection, at the end of a day. Every change is logged with the memory that
+caused it. Records are one-way: this is how Maya sees Noah, not how he sees her.
+"""
+
+import json
+import re
+from dataclasses import dataclass, field
+
+from .body_budget import clamp
+
+# The most one moment can move warmth, trust or tension.
+# A starting guess: tune it before the experiments, then freeze it.
+MAX_STEP = 0.2
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS relationships (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    kind TEXT NOT NULL CHECK (kind IN ('person', 'animal')),
+    called TEXT NOT NULL,
+    warmth REAL NOT NULL,
+    trust REAL NOT NULL,
+    tension REAL NOT NULL,
+    view TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS relationship_changes (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL COLLATE NOCASE,
+    memory_id INTEGER,
+    warmth REAL NOT NULL,
+    trust REAL NOT NULL,
+    tension REAL NOT NULL,
+    view TEXT,
+    happened_at TEXT NOT NULL
+);
+"""
+
+
+@dataclass
+class Relationship:
+    name: str
+    kind: str = "person"
+    warmth: float = 0.0  # -1 cold to 1 close
+    trust: float = 0.0  # -1 to 1: can they be relied on, do they feel safe
+    tension: float = 0.0  # 0 to 1: friction that hasn't been settled
+    view: str = ""  # "how I see them", in the character's own words
+    called: list[str] = field(default_factory=list)  # what others call them, if not the name
+
+    def describe(self):
+        """In words, because models read words better than decimals."""
+        warmth = _pick(self.warmth, (
+            (-0.6, "you feel cold towards them"), (-0.2, "you feel cool towards them"),
+            (0.2, "you feel neither warm nor cool towards them"),
+            (0.6, "you are fond of them"), (1, "you are very close to them")))
+        trust = _pick(self.trust, (
+            (-0.6, "you don't trust them at all"), (-0.2, "you don't rely on them"),
+            (0.2, "you're not sure yet how far to trust them"),
+            (0.6, "you mostly trust them"), (1, "you trust them completely")))
+        tension = _pick(self.tension, (
+            (0.1, "nothing is unsettled between you"), (0.3, "something small is unsettled"),
+            (0.6, "there is real tension between you"), (1, "there is a lot of tension between you")))
+        words = f"{warmth}, {trust}, {tension}"
+        return f"{self.name} ({self.kind}): {self.view + ' ' if self.view else ''}Right now {words}."
+
+    def is_named_in(self, text):
+        return any(_mentions(text, name) for name in self.called or [self.name])
+
+
+@dataclass
+class Change:
+    """What one moment did to one relationship."""
+
+    name: str
+    kind: str = "person"
+    warmth: float = 0.0
+    trust: float = 0.0
+    tension: float = 0.0
+
+
+class Relationships:
+    """The records and their history, kept in the same database as the memories."""
+
+    def __init__(self, db):
+        self._db = db
+        db.executescript(SCHEMA)
+
+    def __len__(self):
+        return self._db.execute("SELECT COUNT(*) FROM relationships").fetchone()[0]
+
+    def all(self):
+        return [_to_relationship(row) for row in self._db.execute("SELECT * FROM relationships ORDER BY id")]
+
+    def get(self, name):
+        row = self._db.execute("SELECT * FROM relationships WHERE name = ?", (name,)).fetchone()
+        return _to_relationship(row) if row else None
+
+    def named_in(self, text):
+        return [r.name for r in self.all() if r.is_named_in(text)]
+
+    def add(self, relationship):
+        r = relationship
+        with self._db:
+            self._db.execute(
+                "INSERT INTO relationships (name, kind, called, warmth, trust, tension, view)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (r.name, r.kind, json.dumps(r.called), r.warmth, r.trust, r.tension, r.view),
+            )
+
+    def apply(self, change, memory_id, when):
+        """Move a record by at most MAX_STEP, starting one if they are new.
+
+        Returns the change that was really made, after the cap and the limits.
+        """
+        before = self.get(change.name)
+        if before is None:
+            before = Relationship(change.name, change.kind)
+            self.add(before)
+        after = {
+            "warmth": clamp(before.warmth + _step(change.warmth), -1, 1),
+            "trust": clamp(before.trust + _step(change.trust), -1, 1),
+            "tension": clamp(before.tension + _step(change.tension), 0, 1),
+        }
+        made = Change(before.name, before.kind, **{
+            key: value - getattr(before, key) for key, value in after.items()})
+        with self._db:
+            self._db.execute(
+                "UPDATE relationships SET warmth = ?, trust = ?, tension = ? WHERE name = ?",
+                (*after.values(), before.name),
+            )
+            self._db.execute(
+                "INSERT INTO relationship_changes (name, memory_id, warmth, trust, tension, happened_at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (before.name, memory_id, made.warmth, made.trust, made.tension, when),
+            )
+        return made
+
+    def rewrite_view(self, name, view, when):
+        with self._db:
+            self._db.execute("UPDATE relationships SET view = ? WHERE name = ?", (view, name))
+            self._db.execute(
+                "INSERT INTO relationship_changes (name, warmth, trust, tension, view, happened_at)"
+                " VALUES (?, 0, 0, 0, ?, ?)", (name, view, when),
+            )
+
+    def history(self, name):
+        """Every change, oldest first. A row with a view is a reflection."""
+        return [dict(row) for row in self._db.execute(
+            "SELECT * FROM relationship_changes WHERE name = ? ORDER BY id", (name,))]
+
+    def waiting(self):
+        """(record, memory ids) for everyone something has happened with since
+        the character last reflected on them."""
+        result = []
+        for relationship in self.all():
+            fresh = []
+            for row in self.history(relationship.name):
+                fresh = [] if row["view"] is not None else [*fresh, row["memory_id"]]
+            if fresh:
+                result.append((relationship, fresh))
+        return result
+
+
+def is_named_in(name, text):
+    """Is this name really in the text, capital letter and all?"""
+    return name[:1].isupper() and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text) is not None
+
+
+def _mentions(text, name):
+    return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE) is not None
+
+
+def _step(value):
+    return clamp(value, -MAX_STEP, MAX_STEP)
+
+
+def _pick(value, steps):
+    return next(words for limit, words in steps if value <= limit)
+
+
+def _to_relationship(row):
+    return Relationship(
+        name=row["name"], kind=row["kind"], called=json.loads(row["called"]),
+        warmth=row["warmth"], trust=row["trust"], tension=row["tension"], view=row["view"],
+    )
