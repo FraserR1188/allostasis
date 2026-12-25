@@ -1,0 +1,29 @@
+{
+  "about": "Things people say to Maya during the week. These are drafts and she has not been tuned on them. Once she is adjusted because of one it is used up as a test. Noah has no lines on purpose: he is kept for the seven-day test. Days after the last one have none.",
+  "days": [
+    {"weather": "clear", "scenes": [
+      ["08:25", "Mrs Adeyemi", "Maya", "Morning, Maya. Two of the seeded ones, please. I could smell them from the top of the hill."],
+      ["12:15", "Priya", "Maya", "My class wants to know how bread rises. I told them I'd ask an expert."],
+      ["14:40", "Mrs Adeyemi", "Maya", "I've got more beans than I can eat this year. Shall I put a bag by for you?"]]},
+    {"weather": "clear", "scenes": [
+      ["08:05", "Priya", "Maya", "I've got parents' evening tonight and I'm dreading it."],
+      ["11:30", "Mrs Adeyemi", "Maya", "You were miles away just now. Penny for them?"],
+      ["15:05", "Mrs Adeyemi", "Maya", "The library's asking for somebody to run a baking afternoon. I may have said your name."]]},
+    {"weather": "rain", "scenes": [
+      ["08:15", "Priya", "Maya", "Parents' evening went fine, in the end. One of the dads cried, but in a good way."],
+      ["12:20", "Mrs Adeyemi", "Maya", "Nobody's about in this weather. Are you managing all right?"]]},
+    {"weather": "clear", "scenes": [
+      ["08:30", "Mrs Adeyemi", "Maya", "It would have been my sister's birthday today. I thought I'd buy a cake anyway."],
+      ["12:15", "Priya", "Maya", "Somebody's opened a bread stall over at the station. Have you seen it?"]]},
+    {"weather": "clear", "scenes": [
+      ["08:10", "Priya", "Maya", "It's Friday. Tell me there's something with custard in it."],
+      ["13:10", "Mrs Adeyemi", "Maya", "I tried your rye with the soup last night. I had three slices and I'm not sorry."],
+      ["14:50", "Mrs Adeyemi", "Maya", "Do you ever think about what you'll do when you're my age?"]]},
+    {"weather": "clear", "scenes": [
+      ["10:30", "Priya", "Maya", "I've brought my sister to see the best shop in town. No pressure."],
+      ["12:10", "Mrs Adeyemi", "Maya", "Sit down for five minutes. The loaves won't run off."]]},
+    {"weather": "rain", "scenes": [
+      ["10:20", "Mrs Adeyemi", "Maya", "You've had that light on since five every day this week. I notice, you know."],
+      ["12:00", "Priya", "Maya", "I'm thinking of leaving teaching. I haven't told anyone else yet."]]}
+  ]
+}

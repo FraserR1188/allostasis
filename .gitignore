@@ -4,3 +4,4 @@ __pycache__/
 *.db
 runs/
 .DS_Store
+backups/

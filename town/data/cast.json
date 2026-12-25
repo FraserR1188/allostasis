@@ -1,0 +1,35 @@
+{
+  "people": [
+    {
+      "name": "Maya", "mind": "characters/maya.json", "job": "baker", "home": "bakery",
+      "look": {"skin": "#c98d62", "hair": "#3a2420", "style": "bun", "top": "#c8553d", "bottom": "#4a4a63", "outfit": "apron", "apron": "#f3ead6"},
+      "weekday": [["04:20", "bakery", "work", "getting the ovens hot"], ["10:40", "square", "visit", "taking five minutes outside"], ["11:00", "bakery", "work", "minding the shop"], ["15:30", "canalside", "visit", "walking by the canal"], ["16:20", "shop", "visit", "picking up supper"], ["16:50", "bakery", "work", "setting tomorrow's dough"], ["18:40", "park", "visit", "sitting in the park"], ["20:30", "bakery", "home", "asleep"]],
+      "weekend": [["05:20", "bakery", "work", "getting the ovens hot"], ["13:00", "terrace", "visit", "letting somebody else make lunch"], ["14:30", "pond", "visit", "watching the ducks"], ["16:30", "bakery", "work", "setting tomorrow's dough"], ["18:30", "pub", "visit", "stopping for one drink"], ["20:45", "bakery", "home", "asleep"]]
+    },
+    {
+      "name": "Noah", "job": "carpenter", "home": "flats",
+      "look": {"skin": "#e2b48c", "hair": "#8a5a33", "style": "short", "beard": "#8a5a33", "top": "#4f7d6b", "bottom": "#5b4a3c", "outfit": "dungarees"},
+      "weekday": [["07:20", "cafe", "visit", "having breakfast"], ["08:10", "workshop", "work", "at the workbench"], ["12:30", "square", "visit", "eating a sandwich"], ["13:10", "workshop", "work", "at the workbench"], ["17:30", "canalside", "visit", "looking at the boats"], ["18:30", "pub", "visit", "at the pub"], ["21:40", "flats", "home", "asleep"]],
+      "weekend": [["09:00", "allotment", "visit", "leaning on the fence"], ["11:00", "workshop", "work", "pottering"], ["14:00", "park", "visit", "in the park"], ["17:30", "pub", "visit", "at the pub"], ["22:00", "flats", "home", "asleep"]]
+    },
+    {
+      "name": "Mrs Adeyemi", "job": "retired", "home": "house1",
+      "look": {"skin": "#6f452f", "hair": "#e0a63a", "style": "headwrap", "top": "#2f7f86", "bottom": "#2f7f86", "outfit": "dress", "trim": "#e0a63a"},
+      "weekday": [["07:50", "hilltop", "visit", "taking in the view"], ["09:20", "library", "visit", "reading"], ["12:20", "house1", "visit", "having lunch"], ["14:00", "allotment", "visit", "seeing how the beans are doing"], ["16:00", "terrace", "visit", "having tea"], ["18:00", "house1", "visit", "at home"], ["21:30", "house1", "home", "asleep"]],
+      "weekend": [["09:30", "square", "visit", "chatting in the square"], ["11:30", "allotment", "visit", "seeing how the beans are doing"], ["13:30", "house1", "visit", "having lunch"], ["15:30", "park", "visit", "in the park"], ["18:00", "house1", "visit", "at home"], ["21:30", "house1", "home", "asleep"]]
+    },
+    {
+      "name": "Priya", "job": "teacher", "home": "house2",
+      "look": {"skin": "#a9713f", "hair": "#1f1a22", "style": "long", "top": "#8a4f8f", "bottom": "#3d3f55", "outfit": "coat", "glasses": true},
+      "weekday": [["07:30", "terrace", "visit", "having coffee"], ["08:20", "school", "work", "teaching"], ["12:10", "square", "visit", "getting some air"], ["12:50", "school", "work", "teaching"], ["15:50", "library", "visit", "marking"], ["18:20", "house2", "visit", "at home"], ["22:00", "house2", "home", "asleep"]],
+      "weekend": [["09:40", "cafe", "visit", "having a slow breakfast"], ["11:40", "pond", "visit", "by the pond"], ["15:00", "house2", "visit", "at home"], ["18:00", "pub", "visit", "at the pub"], ["22:00", "house2", "home", "asleep"]]
+    },
+    {
+      "name": "Biscuit", "kind": "animal", "job": "cat", "home": "bakery",
+      "look": {"species": "cat", "fur": "#d98a3d", "belly": "#f4dfbd"},
+      "weekday": [["06:10", "bakery", "visit", "asleep in the warm"], ["09:10", "square", "visit", "on patrol"], ["11:50", "canalside", "visit", "looking for fish"], ["14:10", "hilltop", "visit", "in the sun"], ["17:10", "allotment", "visit", "digging where nobody asked"], ["19:40", "bakery", "home", "asleep"]],
+      "weekend": [["06:40", "bakery", "visit", "asleep in the warm"], ["10:10", "terrace", "visit", "waiting for crumbs"], ["13:10", "pond", "visit", "ignoring the ducks"], ["16:40", "square", "visit", "on patrol"], ["19:40", "bakery", "home", "asleep"]]
+    }
+  ],
+  "walk_on_names": ["Ada", "Alfie", "Amara", "Anwen", "Archie", "Asha", "Beatrix", "Bilal", "Bronwen", "Callum", "Carys", "Cass", "Clem", "Connor", "Dafydd", "Dev", "Dilys", "Dora", "Edith", "Elif", "Elliot", "Emeka", "Esme", "Ewan", "Farah", "Fergus", "Finn", "Freya", "George", "Greta", "Gwen", "Hana", "Harriet", "Hassan", "Hattie", "Hugo", "Ida", "Idris", "Imran", "Ines", "Ingrid", "Isla", "Ivor", "Jamal", "Jasmine", "Joan", "Jonah", "Kasia", "Kemi", "Kit", "Lars", "Leila", "Lena", "Lionel", "Lowri", "Lucia", "Mabel", "Magnus", "Malik", "Mei", "Mina", "Mischa", "Nadia", "Nell", "Niamh", "Nico", "Nora", "Olive", "Omar", "Oona", "Oscar", "Otis", "Pearl", "Petra", "Piotr", "Quinn", "Rafi", "Ravi", "Reuben", "Rhys", "Rosa", "Rowan", "Ruby", "Rupert", "Sable", "Samir", "Saoirse", "Sefa", "Silas", "Simone", "Stefan", "Sunita", "Tamsin", "Tariq", "Tess", "Theo", "Tilda", "Uma", "Viktor", "Wanda", "Wilf", "Winnie", "Yara", "Yusuf", "Zadie", "Zeke"]
+}

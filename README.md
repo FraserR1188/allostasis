@@ -2,10 +2,64 @@
 
 Characters that build their feelings the way Lisa Feldman Barrett describes:
 from past memories plus the state of a (simulated) body budget. Everything runs
-locally. This is Phase 1: one character, in the terminal. Every townsperson will
-be a copy of it.
+locally.
 
-## Run it
+| Folder | What it is |
+| --- | --- |
+| `allostasis/` | The engine: one character's memories, body budget and relationships. It never uses the other folders, so you can lift it out for your own project. |
+| `town/` | The simulation: the map, the clock, the people and their days. |
+| `view/` | The HD-2D town in your browser. It only draws what the simulation wrote down. |
+| `characters/` | Characters with minds. So far, Maya. |
+
+## Run the town
+
+Nothing extra to install, and no model needed:
+
+```sh
+uv run python -m town
+```
+
+Your browser opens the town at http://127.0.0.1:8765. Everyone except Maya is a
+walk-on: they have a job and a routine but no feelings. To give Maya her mind,
+start the model in one terminal (see below) and run this in another:
+
+```sh
+uv run python -m town --mind qwen
+```
+
+| Option | What it does |
+| --- | --- |
+| `--people 100` | How many characters, 40 if you don't say |
+| `--days 14` | How many days, 1 if you don't say |
+| `--seed 2` | A different set of walk-ons and routines. The same seed always gives the same ones. |
+| `--no-view` | Run and save without the browser |
+| `--replay runs/town/<run>` | Watch a saved run again |
+| `--no-relationships` | Switch Maya's relationships off, to compare |
+
+In the town: drag or use the arrow keys to look around, scroll to zoom, click a
+person to follow them, click a house to look inside. Space pauses, `O` opens every
+house, `N` opens the notebook, `H` hides the panels, `B` turns the blur off.
+
+### How the town works
+
+The simulation writes everything to `runs/town/<run>/log.jsonl`:
+who went where, who said what, what Maya felt and which memories came back. The
+view reads that log and nothing else, so graphics can't affect a result, and any
+run can be replayed. The kinds of record are listed at the top of `town/log.py`.
+
+- `town/data/map.json` is the map. The simulation walks on it and the view draws it.
+- `town/data/cast.json` has the named people. Walk-ons are made up from the seed.
+- `town/data/scenes.json` has the lines people say to Maya. She hasn't been tuned
+  on them, so if you change her because of one, stop using it as a test.
+- `town/minds.py` is the only file that touches the engine.
+
+Each run gives Maya a fresh memory in its own folder. `runs/maya.db`, the one the
+chat uses, is never touched. Two walk-ons don't talk to each other yet: only
+someone with a mind can answer.
+
+Three.js, which draws the town, is in `view/vendor/` under its own MIT licence.
+
+## Talk to Maya in the terminal
 
 You need an Apple silicon Mac and [uv](https://docs.astral.sh/uv/).
 

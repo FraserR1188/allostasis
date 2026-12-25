@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlloStasis town</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="town.css">
+<script type="importmap">{"imports": {"three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/"}}</script>
+</head>
+<body>
+<canvas id="stage" tabindex="0" aria-label="The town. Drag or use the arrow keys to look around."></canvas>
+<div id="tags" aria-hidden="true"></div>
+
+<section id="plaque" class="panel">
+  <strong id="time">--:--</strong>
+  <span id="date"></span>
+  <span id="state"></span>
+</section>
+
+<section id="talk" class="panel" hidden aria-live="polite">
+  <canvas id="portrait" width="20" height="20"></canvas>
+  <div>
+    <header><b id="speaker"></b><span id="mood"></span></header>
+    <p id="line"></p>
+  </div>
+</section>
+
+<nav id="controls" class="panel">
+  <button id="play" aria-label="Pause">❚❚</button>
+  <div class="timeline">
+    <canvas id="ticks"></canvas>
+    <input id="scrub" type="range" min="0" max="1440" step="1" value="0" aria-label="Time">
+  </div>
+  <div id="speeds" role="group" aria-label="Speed"></div>
+  <button id="open" aria-pressed="false" title="Lift the roofs (O)">Look inside</button>
+  <button id="notes" aria-pressed="false" title="Show the notebook (N)">Notebook</button>
+</nav>
+
+<aside id="notebook" class="panel" hidden>
+  <div role="tablist">
+    <button role="tab" id="tab-person" aria-controls="page">Person</button>
+    <button role="tab" id="tab-talk" aria-controls="page">Conversations</button>
+    <button role="tab" id="tab-town" aria-controls="page">Town</button>
+  </div>
+  <div id="page" role="tabpanel"></div>
+</aside>
+
+<div id="cover"><p id="cover-text">Building the town...</p></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
