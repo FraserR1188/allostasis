@@ -40,6 +40,9 @@ In the town: drag or use the arrow keys to look around, scroll to zoom, click a
 person to follow them, click a house to look inside. Space pauses, `O` opens every
 house, `N` opens the notebook, `H` hides the panels, `B` turns the blur off.
 
+The view sharpens or softens its picture to keep the movement smooth. The Town
+page of the notebook shows how many pictures a second your computer is drawing.
+
 ### How the town works
 
 The simulation writes everything to `runs/town/<run>/log.jsonl`:

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AlloStasis town</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="town.css">
@@ -12,8 +12,11 @@
 <canvas id="stage" tabindex="0" aria-label="The town. Drag or use the arrow keys to look around."></canvas>
 <div id="tags" aria-hidden="true"></div>
 
+<div id="day" aria-hidden="true" hidden></div>
+
 <section id="plaque" class="panel">
   <strong id="time">--:--</strong>
+  <canvas id="weather" width="16" height="16" aria-hidden="true"></canvas>
   <span id="date"></span>
   <span id="state"></span>
 </section>
@@ -46,7 +49,10 @@
   <div id="page" role="tabpanel"></div>
 </aside>
 
-<div id="cover"><p id="cover-text">Building the town...</p></div>
+<div id="cover"><div>
+  <p id="cover-text">Building the town...</p>
+  <div class="bar"><i id="cover-bar"></i></div>
+</div></div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@
 
 import { clock, latest } from './playback.js';
 import { paintPortrait } from './sprites.js';
+import { paintWeather } from './textures.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -36,6 +37,7 @@ export class Notebook {
   toggle(open = !this.isOpen) {
     $('notebook').hidden = !open;
     $('notes').setAttribute('aria-pressed', open);
+    document.body.classList.toggle('reading', open);
     this.shown = '';
   }
 
@@ -66,10 +68,32 @@ export class Notebook {
   plaque(t, status) {
     const day = this.playback.dayAt(t);
     if (!day) return;
-    const date = new Date(`${day.date}T12:00:00`);
+    const minute = Math.floor(t) % 1440, rain = day.weather === 'rain';
+    const dark = minute < 330 || minute > 1200;
+    // Touch the page only when something reads differently.
+    const reads = [minute, day.day, status].join();
+    if (reads === this.plaqueReads) return;
+    this.plaqueReads = reads;
     $('time').textContent = clock(t);
-    $('date').textContent = `${date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}, day ${day.day}`;
-    $('state').textContent = status ?? (day.weather === 'rain' ? 'Rain' : 'Dry');
+    $('date').textContent = `${longDate(day)}, day ${day.day}`;
+    $('state').textContent = status ?? (rain ? 'Rain' : dark ? 'Clear night' : 'Dry');
+    const picture = rain ? 'rain' : dark ? 'moon' : 'sun';
+    if (picture === this.weather) return;
+    this.weather = picture;
+    const pen = $('weather').getContext('2d');
+    pen.clearRect(0, 0, 16, 16);
+    pen.drawImage(paintWeather(picture), 0, 0);
+  }
+
+  /** The day's name across the screen, for a moment. */
+  title(t) {
+    const day = this.playback.dayAt(t);
+    if (!day) return;
+    const card = $('day');
+    card.replaceChildren(make('b', `Day ${day.day}`), make('span', longDate(day)));
+    card.hidden = true;
+    void card.offsetWidth; // start its animation again
+    card.hidden = false;
   }
 
   // The conversation box
@@ -86,13 +110,21 @@ export class Notebook {
       pen.clearRect(0, 0, 20, 20);
       pen.drawImage(this.portrait(record.who), 0, 0);
     }
-    $('line').textContent = record.text.slice(0, Math.ceil(record.text.length * share));
+    const letters = Math.ceil(record.text.length * share);
+    if (letters === this.letters && this.lettersOf === record) return;
+    this.letters = letters;
+    this.lettersOf = record;
+    // The rest is there but unseen, so words don't jump to the next line half typed.
+    $('line').replaceChildren(record.text.slice(0, letters), make('i', record.text.slice(letters)));
+    box.classList.toggle('typed', share >= 1);
   }
 
   // The notebook
 
-  update(t) {
-    if (!this.isOpen) return;
+  update(t, seconds) {
+    this.waited = (this.waited ?? 1) + seconds;
+    if (!this.isOpen || (this.shown && this.waited < 0.2)) return;
+    this.waited = 0;
     for (const name of ['person', 'talk', 'town']) $(`tab-${name}`).setAttribute('aria-selected', this.page === name);
     // Redraw only when something on the page has really changed.
     const key = this[`_${this.page}Key`](t);
@@ -223,7 +255,7 @@ export class Notebook {
   }
 
   _townKey(t) {
-    return `town${Math.floor(t / 5)}`;
+    return `town${Math.floor(t / 5)}${this.actions.pace()}`;
   }
 
   _townPage(t) {
@@ -237,9 +269,13 @@ export class Notebook {
       list.append(entry);
     }
     const { start } = this.playback;
-    return [make('h2', `${this.crowd.people.size} characters`), make('p.soft', `${out} up and about. Seed ${start.seed}, ${start.days} day${start.days > 1 ? 's' : ''}.`), list];
+    return [make('h2', `${this.crowd.people.size} characters`), make('p.soft', `${out} up and about. Seed ${start.seed}, ${start.days} day${start.days > 1 ? 's' : ''}.`), list,
+      make('p.soft', this.actions.pace())];
   }
 }
+
+const longDate = (day) => new Date(`${day.date}T12:00:00`)
+  .toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
 function button(text, act) {
   const element = make('button', text);

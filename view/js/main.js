@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Lens } from './lens.js';
 import { drawTicks, make, Notebook } from './notebook.js';
 import { Crowd } from './people.js';
+import { Pigeons } from './pigeons.js';
 import { clock, Playback } from './playback.js';
 import { Sky } from './sky.js';
 import { Town } from './town.js';
@@ -12,12 +13,16 @@ const SPEEDS = [['1×', 0.5], ['3×', 1.5], ['10×', 5], ['60×', 30]]; // minut
 const NIGHT_SPEED = 60; // when everyone is asleep there is nothing to see
 const OPENING = 8 * 60 + 6; // start just before the first customers
 const ZOOM = [11, 62];
+const READING = 42; // letters a second
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (id) => document.getElementById(id);
 
 const playback = new Playback();
 const view = {
   t: OPENING, playing: true, speed: 0, follow: null, openAll: false, opened: new Set(),
-  focus: new THREE.Vector3(24, 0.8, 18.5), goal: new THREE.Vector3(24, 0.8, 18.5), distance: 34, zoom: 27,
+  focus: new THREE.Vector3(26, 3, 14), goal: new THREE.Vector3(24, 0.8, 18.5), distance: 58, zoom: 27,
+  speeds: { focus: new THREE.Vector3(), distance: 0, raise: 0 }, raise: 0,
+  opening: calm ? 0 : 6, // seconds of the slow first look at the town
   line: null, lineAge: 0, queue: [], waiting: false, blur: true, wander: 0,
 };
 
@@ -57,50 +62,113 @@ async function keepFetching() {
 
 // The stage -----------------------------------------------------------------------
 
-let renderer, scene, camera, town, crowd, sky, lens, notebook;
+let renderer, scene, camera, town, crowd, pigeons, sky, light, lens, notebook;
 
-function build() {
+const breath = () => new Promise((done) => setTimeout(done)); // lets the browser draw the cover
+
+async function build() {
+  const step = async (text, share) => {
+    $('cover-text').textContent = text;
+    $('cover-bar').style.transform = `scaleX(${share})`;
+    await breath();
+  };
+  await step('Laying the streets...', 0.1);
   renderer = new THREE.WebGLRenderer({ canvas: $('stage'), antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(26, 1, 1, 260);
   town = new Town(playback.start.map);
   scene.add(town.group);
+  await step('Waking everybody up...', 0.4);
   crowd = new Crowd(playback.start.cast, town, scene);
-  sky = new Sky(scene, town);
-  lens = new Lens(renderer, scene, camera);
+  pigeons = new Pigeons(town, scene);
+  sky = new Sky(scene, town, handheld ? { shadowSize: 2048, lampLights: 5 } : {});
+  lens = new Lens(renderer, scene, camera, handheld ? 2 : 4);
   notebook = new Notebook(playback, crowd, {
     follow, following: () => view.follow, jump, pick: (name) => pick(name),
+    pace: () => (pace.rate ? `Drawing ${Math.round(pace.rate)} pictures a second at ${Math.round(SHARPNESS[pace.level] * 100)}% sharpness.` : ''),
   });
-  addEventListener('resize', resize);
+  addEventListener('resize', () => {
+    resize();
+    refreshTimeline();
+  });
   resize();
+  refreshTimeline();
+  await step('Lighting the lamps...', 0.6);
+  await rehearse();
+  await step('Opening the shutters...', 1);
 }
 
-// If this computer can't keep up (a language model may be busy on the same chip),
-// draw fewer pixels rather than fewer frames.
-let sharpness = 1;
-const pace = { time: 0, frames: 0 };
+/** Draw everything once behind the cover, with the lamps on and off, rain and
+ * the houses ajar, so that nothing has to be prepared while you are watching. */
+async function rehearse() {
+  const { t, playing } = view;
+  view.playing = false;
+  for (const [moment, lift, rain] of [[23 * 60, 0.4, 1], [12 * 60, 0.4, 0], [18.8 * 60, 0, 0], [12 * 60, 0, 0]]) {
+    view.t = moment;
+    sky.rain = rain;
+    for (const house of town.houses) {
+      house.lift = lift;
+      house.show();
+    }
+    sky.update(0, moment, false, view.focus, view.distance, camera);
+    renderer.setRenderTarget(lens.sharp);
+    await renderer.compileAsync(scene, camera);
+    const culled = [];
+    town.group.traverse((object) => {
+      if (object.isMesh && object.frustumCulled) culled.push(object);
+      object.frustumCulled = false;
+    });
+    frame(0);
+    for (const object of culled) object.frustumCulled = true;
+    await breath();
+  }
+  Object.assign(view, { t, playing });
+}
+
+// Phones and tablets get a slightly smaller picture and fewer lamps.
+const handheld = matchMedia('(pointer: coarse)').matches;
+const SHARPNESS = [1, 0.85, 0.7, 0.58, 0.48];
+const pace = { rest: 2, level: 0, time: 0, frames: 0, rate: 0, good: 0, failed: new Map() };
+
+/** If the device can't keep up (a language model may be busy on the same chip),
+ * draw fewer pixels rather than fewer frames, and sharpen again when it can. */
 function keepUp(seconds) {
+  // The first moments are always bumpy, so they don't count.
+  if (pace.rest > 0) {
+    pace.rest -= seconds;
+    return;
+  }
   pace.time += seconds;
   pace.frames += 1;
-  if (pace.time < 3) return;
-  const rate = pace.frames / pace.time;
+  if (pace.time < 1.5) return;
+  pace.rate = pace.frames / pace.time;
   pace.time = pace.frames = 0;
-  if (rate < 38 && sharpness * Math.min(devicePixelRatio, 2) > 0.8) {
-    sharpness *= 0.8;
-    resize();
+  pace.good = pace.rate > 55 ? pace.good + 1 : 0;
+  const now = performance.now();
+  if (pace.rate < 45 && pace.level < SHARPNESS.length - 1) {
+    pace.failed.set(pace.level, now);
+    setLevel(pace.level + 1);
+  } else if (pace.good >= 4 && pace.level > 0 && now - (pace.failed.get(pace.level - 1) ?? -1e9) > 60000) {
+    setLevel(pace.level - 1);
   }
 }
 
+function setLevel(level) {
+  pace.level = level;
+  pace.good = 0;
+  resize();
+}
+
 function resize() {
-  const ratio = Math.min(devicePixelRatio, 2) * sharpness;
+  const ratio = Math.min(devicePixelRatio, handheld ? 1.6 : 2) * SHARPNESS[pace.level];
   renderer.setPixelRatio(ratio);
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-  lens.setSize(innerWidth, innerHeight, ratio);
-  refreshTimeline();
+  lens.setSize($('stage').width, $('stage').height);
 }
 
 // Time ----------------------------------------------------------------------------
@@ -109,14 +177,13 @@ function passTime(seconds) {
   if (view.line) {
     view.lineAge += seconds;
     // Time to read it, then the next line or back to the town
-    if (view.playing && view.lineAge > 1.6 + view.line.text.length * 0.055) nextInQueue();
+    if (view.playing && view.lineAge > 1.8 + view.line.text.length * 0.055) nextInQueue();
     return;
   }
   if (!view.playing) return;
   const [, rate] = SPEEDS[view.speed];
-  const everyoneAsleep = [...crowd.people.values()].every((person) => person.now?.hidden);
   const before = view.t;
-  view.t = Math.min(playback.frontier, before + seconds * (everyoneAsleep ? Math.max(rate, NIGHT_SPEED) : rate));
+  view.t = Math.min(playback.frontier, before + seconds * (crowd.anyoneUp ? rate : Math.max(rate, NIGHT_SPEED)));
   view.waiting = !playback.ended && view.t >= playback.frontier - 0.01;
   if (playback.ended && view.t >= playback.frontier) setPlaying(false);
   // Stop to listen, unless time is flying
@@ -124,6 +191,13 @@ function passTime(seconds) {
     view.queue.push(...playback.saidBetween(before, view.t));
     if (view.queue.length) nextInQueue();
   }
+}
+
+/** Show the whole line at once, or go on to the next one. */
+function hurry() {
+  const whole = view.line.text.length / READING;
+  if (view.lineAge < whole) view.lineAge = whole;
+  else nextInQueue();
 }
 
 function nextInQueue() {
@@ -148,6 +222,7 @@ function jump(t) {
 
 function setPlaying(playing) {
   view.playing = playing;
+  if (!playing) view.opening = 0;
   $('play').textContent = playing ? '❚❚' : '▶';
   $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
 }
@@ -166,6 +241,7 @@ function refreshTimeline() {
 
 function follow(name) {
   view.follow = name;
+  view.opening = 0;
   if (name) view.zoom = Math.min(view.zoom, 22);
 }
 
@@ -177,6 +253,7 @@ function pick(name) {
 
 function pan(x, z) {
   view.follow = null;
+  view.opening = 0;
   view.wander = 12; // seconds before conversations may move the camera again
   view.goal.x = THREE.MathUtils.clamp(view.goal.x + x, 2, playback.start.map.width - 2);
   view.goal.z = THREE.MathUtils.clamp(view.goal.z + z, 4, playback.start.map.depth - 3);
@@ -193,21 +270,42 @@ function moveCamera(seconds) {
     if (x || z) pan(x * speed, z * speed);
   }
   const followed = view.follow && crowd.people.get(view.follow);
-  if (followed) goal.copy(followed.position).add(new THREE.Vector3(0, 0.8, 0));
-  const glide = 1 - Math.exp(-seconds * 3.2);
-  focus.lerp(goal, glide);
-  view.distance += (view.zoom - view.distance) * glide;
+  if (followed) goal.copy(followed.position).setY(followed.position.y + 0.8);
+  if (coast.lengthSq() > 0.01) {
+    pan(coast.x * seconds, coast.y * seconds);
+    coast.multiplyScalar(Math.exp(-seconds * 5));
+  }
+  view.opening = Math.max(0, view.opening - seconds);
+  // Close behind a finger, unhurried otherwise
+  const { speeds } = view;
+  const lag = view.opening > 0 ? 1.5 : dragging ? 0.06 : 0.34;
+  for (const axis of ['x', 'y', 'z']) focus[axis] = settle(focus[axis], goal[axis], speeds.focus, axis, lag, seconds);
+  view.distance = settle(view.distance, view.zoom, speeds, 'distance', view.opening > 0 ? 1.5 : 0.24, seconds);
 
   // Low and close, or high and wide
   const wide = (view.distance - ZOOM[0]) / (ZOOM[1] - ZOOM[0]);
   const pitch = THREE.MathUtils.degToRad(29 + Math.min(1, wide * 1.15) * 17);
-  camera.position.set(focus.x, focus.y + Math.sin(pitch) * view.distance, focus.z + Math.cos(pitch) * view.distance);
+  // An upright phone sees a narrow strip, so it stands further back.
+  view.reach = view.distance * (1 + Math.max(0, 1 - camera.aspect) * 0.75);
+  camera.position.set(focus.x, focus.y + Math.sin(pitch) * view.reach, focus.z + Math.cos(pitch) * view.reach);
   camera.lookAt(focus);
   // With the notebook open, keep the middle of the picture clear of it.
-  const covered = notebook.isOpen && innerWidth > 860 ? 392 : 0;
-  // The conversation box covers the bottom, so the speakers move up a little.
-  view.raise = (view.raise ?? 0) + ((view.line ? innerHeight * 0.1 : 0) - (view.raise ?? 0)) * glide;
-  camera.setViewOffset(innerWidth, innerHeight, covered / 2, view.raise, innerWidth, innerHeight);
+  const narrow = innerWidth <= 860;
+  const covered = notebook.isOpen && !narrow ? 392 : 0;
+  // The notebook on a phone, and the conversation box, cover the bottom instead.
+  const raise = notebook.isOpen && narrow ? 0.22 : view.line ? 0.1 : 0;
+  view.raise = settle(view.raise, raise, speeds, 'raise', 0.2, seconds);
+  camera.setViewOffset(innerWidth, innerHeight, covered / 2, view.raise * innerHeight, innerWidth, innerHeight);
+}
+
+/** Move a value to its goal the way a good door closes: no jerk at the start,
+ * no bounce at the end. `speeds[key]` remembers how fast it is going. */
+function settle(value, goal, speeds, key, lag, seconds) {
+  if (seconds <= 0) return value;
+  const rate = 2 / lag, fade = Math.exp(-rate * seconds), gap = value - goal;
+  const push = (speeds[key] + rate * gap) * seconds;
+  speeds[key] = (speeds[key] - rate * push) * fade;
+  return goal + (gap + push) * fade;
 }
 
 function openHouses() {
@@ -265,12 +363,14 @@ function updateTags() {
 // Your hands ------------------------------------------------------------------------
 
 const keys = new Set();
+const coast = new THREE.Vector2(); // the camera keeps sliding a little when you let go
+let dragging = false;
 
 function listen() {
   const stage = $('stage');
   const pointer = new THREE.Vector2(), raycaster = new THREE.Raycaster();
   const touches = new Map();
-  let moved = 0, pinch = 0;
+  let moved = 0, pinch = 0, lastMove = 0;
   const aim = (event) => {
     pointer.set((event.clientX / innerWidth) * 2 - 1, 1 - (event.clientY / innerHeight) * 2);
     raycaster.setFromCamera(pointer, camera);
@@ -290,14 +390,15 @@ function listen() {
   stage.addEventListener('pointerdown', (event) => {
     stage.setPointerCapture(event.pointerId);
     touches.set(event.pointerId, [event.clientX, event.clientY]);
-    moved = 0;
+    if (touches.size === 1) moved = 0;
     pinch = 0;
+    coast.set(0, 0);
   });
   stage.addEventListener('pointermove', (event) => {
     const last = touches.get(event.pointerId);
     if (!last) {
       aim(event);
-      hovered = crowd.at(raycaster);
+      hovered = event.pointerType === 'touch' ? null : crowd.at(raycaster, camera);
       stage.classList.toggle('pointing', Boolean(hovered));
       return;
     }
@@ -308,19 +409,30 @@ function listen() {
       const [a, b] = [...touches.values()];
       const apart = Math.hypot(a[0] - b[0], a[1] - b[1]);
       if (pinch) zoomBy(pinch / apart);
+      moved += 6; // two fingers never mean a tap
       pinch = apart;
     } else if (moved > 5) {
+      dragging = true;
       stage.classList.add('dragging');
-      const scale = (2 * view.distance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / innerHeight;
-      pan(-dx * scale, -dy * scale * 1.6);
+      const scale = (2 * view.reach * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / innerHeight;
+      const x = -dx * scale, z = -dy * scale * 1.6;
+      pan(x, z);
+      const passed = Math.max(0.004, (event.timeStamp - lastMove) / 1000);
+      coast.lerp(new THREE.Vector2(x, z).divideScalar(passed).clampLength(0, view.distance * 1.5), 0.4);
+      lastMove = event.timeStamp;
     }
   });
   const release = (event) => {
     if (!touches.delete(event.pointerId)) return;
+    pinch = 0;
+    if (touches.size) return;
+    // Let go in the middle of a swipe and it slides on; stop first and it stays.
+    if (!dragging || event.timeStamp - lastMove > 100) coast.set(0, 0);
+    dragging = false;
     stage.classList.remove('dragging');
     if (event.type !== 'pointerup' || moved > 5) return;
     aim(event);
-    const name = crowd.at(raycaster);
+    const name = crowd.at(raycaster, camera, event.pointerType === 'touch' ? 24 : 0);
     if (name) return pick(name);
     const house = houseUnder();
     if (!house) return;
@@ -348,7 +460,7 @@ function listen() {
     else if (key === '+' || key === '=') zoomBy(0.85);
     else if (key === '-') zoomBy(1.18);
     else if (key === 'Escape') follow(null);
-    else if (key === 'Enter' && view.line && !onButton) nextInQueue();
+    else if (key === 'Enter' && view.line && !onButton) hurry();
     else if (/^(Arrow|[wasd]$)/.test(key)) keys.add(key);
     else return;
     if (!onButton) event.preventDefault();
@@ -356,7 +468,7 @@ function listen() {
   addEventListener('keyup', (event) => keys.delete(event.key.length === 1 ? event.key.toLowerCase() : event.key));
   addEventListener('blur', () => keys.clear());
 
-  $('talk').addEventListener('click', nextInQueue);
+  $('talk').addEventListener('click', () => view.line && hurry());
   $('play').onclick = () => {
     if (!view.playing && playback.ended && view.t >= playback.frontier) jump(OPENING);
     else setPlaying(!view.playing);
@@ -386,6 +498,7 @@ function listen() {
 }
 
 function zoomBy(factor) {
+  view.opening = 0;
   view.zoom = THREE.MathUtils.clamp(view.zoom * factor, ...ZOOM);
 }
 
@@ -396,9 +509,12 @@ function showDay() {
   if (day !== shownDay) {
     shownDay = day;
     refreshTimeline();
+    notebook.title(view.t);
   }
   const scrub = $('scrub');
-  scrub.value = view.t - day * 1440;
+  const minute = Math.floor(view.t - day * 1440);
+  if (Number(scrub.value) === minute) return;
+  scrub.value = minute;
   scrub.setAttribute('aria-valuetext', clock(view.t));
 }
 
@@ -406,19 +522,21 @@ function showDay() {
 
 function frame(seconds) {
   passTime(seconds);
-  crowd.update(playback, view.t, seconds);
+  crowd.update(playback, view.t, seconds, light);
   openHouses();
   town.update(seconds, view.t);
   moveCamera(seconds);
   const raining = playback.dayAt(view.t)?.weather === 'rain';
-  const light = sky.update(seconds, view.t, raining, view.focus, view.distance, camera);
+  light = sky.update(seconds, view.t, raining, view.focus, view.distance, camera);
+  sky.refreshShadows(renderer, seconds);
+  pigeons.update(seconds, crowd.shown, light);
   camera.updateMatrixWorld();
   updateTags();
-  notebook.say(view.line, Math.min(1, (view.lineAge * 42) / (view.line?.text.length ?? 1)));
+  notebook.say(view.line, Math.min(1, (view.lineAge * READING) / (view.line?.text.length ?? 1)));
   notebook.plaque(view.t, view.waiting ? 'Waiting for the town to think...' : null);
-  notebook.update(view.t);
+  notebook.update(view.t, seconds);
   showDay();
-  lens.render(view.distance, light, view.blur);
+  lens.render(view.reach, light, view.blur, seconds);
 }
 
 async function open() {
@@ -429,7 +547,7 @@ async function open() {
       await new Promise((done) => setTimeout(done, 500));
       await fetchLog();
     }
-    build();
+    await build();
     listen();
   } catch (error) {
     $('cover-text').textContent = `The town couldn't open: ${error.message}`;
@@ -444,11 +562,12 @@ async function open() {
     last = now;
   });
   frame(0);
+  shownDay = -1; // so that the first day gets its title
   $('cover').classList.add('gone');
   $('stage').focus({ preventScroll: true });
   // For tests and screenshots: hold the picture still and draw one moment.
   window.town = {
-    view, playback, crowd, camera, renderer, houses: town.houses,
+    view, playback, crowd, camera, renderer, pace, pigeons, sky, houses: town.houses,
     still() { renderer.setAnimationLoop(null); },
     draw(seconds = 0) { frame(seconds); },
   };

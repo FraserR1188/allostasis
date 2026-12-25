@@ -226,6 +226,7 @@ export function paintFront(building, height, cut) {
     }
   }
 
+  const sills = []; // where the upstairs windows are: left, height, width
   const windowAt = (x, y, w, h, arched = false) => {
     wall.rect(x - 2, y - 2, w + 4, h + 4, trim);
     wall.rect(x - 2, y + h + 1, w + 4, 1, dark);
@@ -256,6 +257,7 @@ export function paintFront(building, height, cut) {
       const x = cell * PIXELS + 3;
       if (x < 8 || x + 10 > width - 8) continue;
       windowAt(x, 10, 10, 16, building.wall === 'stone');
+      sills.push([x, tall - 27, 10]);
       if (building.wall !== 'stone') { // shutters
         const shutter = darker(building.roof, 0.05);
         wall.rect(x - 6, 9, 4, 19, shutter);
@@ -305,7 +307,24 @@ export function paintFront(building, height, cut) {
       }
     }
   }
-  return { wall: wall.element, glow: glow.element };
+  if (IVY.has(building.id)) ivy(wall, glow, building.id, width, tall);
+  return { wall: wall.element, glow: glow.element, sills };
+}
+
+const IVY = new Set(['house1', 'library', 'flats', 'pub']);
+
+/** Leaves climbing one corner, thinner towards the top. */
+function ivy(wall, glow, id, width, tall) {
+  const roll = random(`ivy${id}`), left = roll() > 0.4;
+  for (let i = 0; i < 260; i++) {
+    const up = roll() ** 1.3, spread = (1 - up * 0.75) * 24;
+    const x = roll() * roll() * spread, y = tall - 2 - up * tall * 0.86;
+    const size = 1.5 + roll() * 1.8, at = left ? x : width - x;
+    const tone = ['#2f5a36', '#3f7440', '#56904a', '#7fae51'][Math.floor(roll() * 3.4)];
+    wall.blob(at, y, size, size * 0.8, darker(tone, 0.3));
+    wall.blob(at - 0.5, y - 0.6, size * 0.75, size * 0.6, tone);
+    glow.rect(at - 2, y - 2, 4, 4, '#000000');
+  }
 }
 
 /** Things for sale, standing on the window sill. */
@@ -464,6 +483,39 @@ function paintPine(seed) {
   return board.element;
 }
 
+/** Geraniums for a window sill. */
+export function paintWindowBox(seed) {
+  const board = easel(16, 8);
+  const roll = random(`sill${seed}`);
+  const petals = [['#e05a5a', '#f08a7a'], ['#f0a7bd', '#fbe0e0'], ['#f0c14f', '#f7e0a0']][seed % 3];
+  for (let i = 0; i < 22; i++) board.rect(roll() * 14, 3 + roll() * 5, 2, 2, ['#3b6b3a', '#558a42', '#7fae51'][i % 3]);
+  for (let i = 0; i < 9; i++) board.rect(1 + roll() * 13, 1 + roll() * 4, 2, 2, petals[i % 2]);
+  return board.element;
+}
+
+/** A pigeon: standing, pecking, wings up, wings down. 14 by 12 pixels each. */
+export function paintPigeon() {
+  const board = easel(56, 12);
+  for (const frame of [0, 1, 2, 3]) {
+    const b = easel(14, 12), flying = frame > 1, head = frame === 1 ? 6 : 2;
+    b.rect(1, 6, 3, 1, '#4c5468'); // tail
+    b.rect(3, 5, 6, 3, '#7c869c');
+    b.rect(4, 8, 4, 1, '#667087');
+    b.rect(4, 5, 3, 1, '#97a1b5');
+    b.rect(4, 7, 3, 1, '#434a5e'); // the bar on its wing
+    b.rect(8, head + 2, 2, frame === 1 ? 1 : 2, '#4f8a78');
+    b.rect(8, head, 3, 2, '#525d76');
+    b.dot(9, head, '#f0a04a');
+    b.dot(11, head + 1, '#d9cfc0');
+    if (frame === 2) b.rect(3, 1, 4, 4, '#97a1b5');
+    if (frame === 3) b.rect(3, 8, 4, 3, '#97a1b5');
+    if (!flying) for (const x of [5, 7]) b.rect(x, 9, 1, 2, '#c8705a');
+    outline(b, 0.4);
+    board.pen.drawImage(b.element, frame * 14, 0);
+  }
+  return board.element;
+}
+
 /** A row of little plants to scatter: 8 pictures, 12 by 12 pixels each. */
 export function paintTufts() {
   const board = easel(96, 12);
@@ -556,6 +608,27 @@ export function paintDuck() {
   board.rect(14, 3, 2, 1, '#e8a93a');
   board.dot(12, 2, '#101018');
   outline(board, 0.55);
+  return board.element;
+}
+
+/** A sun, a moon or a rain cloud for the clock. 16 by 16 pixels. */
+export function paintWeather(kind) {
+  const board = easel(16, 16);
+  if (kind === 'sun') {
+    for (const [x, y] of [[7, 0], [7, 13], [0, 7], [13, 7]]) board.rect(x, y, x === 7 ? 2 : 3, x === 7 ? 3 : 2, '#f0c96a');
+    for (const [x, y] of [[2, 2], [12, 2], [2, 12], [12, 12]]) board.rect(x, y, 2, 2, '#d9a93f');
+    board.blob(8, 8, 4, 4, '#f0c96a');
+    board.blob(7.5, 7.5, 2.6, 2.6, '#fbe7a8');
+  } else if (kind === 'moon') {
+    board.blob(8, 8, 6, 6, '#dfe4f5');
+    board.pen.globalCompositeOperation = 'destination-out';
+    board.blob(11, 6, 5, 5, '#000000');
+  } else {
+    board.blob(5, 6, 4, 3, '#a9b3c9');
+    board.blob(10, 5, 4.5, 4, '#c9d1e2');
+    board.rect(2, 6, 12, 3, '#a9b3c9');
+    for (const [x, y] of [[3, 11], [7, 12], [11, 11]]) board.rect(x, y, 1, 3, '#7fb0dc');
+  }
   return board.element;
 }
 

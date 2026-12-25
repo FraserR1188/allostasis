@@ -21,6 +21,12 @@ class Night {
     this.windows.push({ material, house, strength });
   }
 
+  /** A stand-in for a material that may glow has to glow with it. */
+  twin(material, stand) {
+    const same = this.windows.find((window) => window.material === material);
+    if (same) this.windows.push({ ...same, material: stand });
+  }
+
   warm(material) {
     material.emissiveMap = material.map;
     material.emissive = new THREE.Color('#ffb070');
@@ -49,9 +55,69 @@ export class Town {
     this._pond();
     this.houses = map.buildings.map((data) => new House(data, this.heightAt(data.x, data.z), this.night, this.clock));
     this.group.add(...this.houses.map((house) => house.group));
-    for (const house of this.houses) if (house.hands) house.lid.add(...house.hands);
     this._props();
     this._countryside();
+    this._bunting();
+    this.cells = this._cells();
+    // Almost nothing in the town moves, so work out each place once.
+    this.group.updateMatrixWorld(true);
+    const moving = new Set([...this.ducks, ...this.houses.flatMap((house) => [house.lid, ...(house.hands ?? [])])]);
+    this.group.traverse((object) => { object.matrixAutoUpdate = moving.has(object); });
+  }
+
+  /** A tiny picture of the map for the weather: ground height and roof height. */
+  _cells() {
+    const { width, depth, canal, pond } = this.map;
+    const data = new Float32Array(width * depth * 4);
+    for (let z = 0; z < depth; z++) {
+      for (let x = 0; x < width; x++) {
+        const inside = this.houses.find(({ data: b }) => x >= b.x && x < b.x + b.w && z >= b.z && z < b.z + b.d);
+        const wet = z >= canal.z && z < canal.z + canal.d && !canal.bridges.some((b) => x >= b.x && x < b.x + b.w);
+        const pool = x >= pond.x && x < pond.x + pond.w && z >= pond.z && z < pond.z + pond.d;
+        const ground = wet ? -0.55 : pool ? -0.18 : this.heightAt(x + 0.5, z + 0.5);
+        data.set([ground, inside ? inside.floorY + inside.height : 0, 0, 1], (z * width + x) * 4);
+      }
+    }
+    const texture = new THREE.DataTexture(data, width, depth, THREE.RGBAFormat, THREE.FloatType);
+    texture.needsUpdate = true;
+    return texture;
+  }
+
+  /** Little flags strung between the lamps round the square. */
+  _bunting() {
+    const colours = ['#d9604f', '#f0c96a', '#5f9f96', '#f3ead6', '#6a86b8'].map((colour) => new THREE.Color(colour));
+    const points = [], tints = [], uvs = [];
+    const flags = (from, to) => {
+      const count = Math.round(from.distanceTo(to) * 2.2);
+      const on = (part) => from.clone().lerp(to, part).setY(from.y - Math.sin(part * Math.PI) * 0.55);
+      for (let i = 0; i < count; i++) {
+        const a = on(i / count), b = on((i + 1) / count), middle = a.clone().lerp(b, 0.5);
+        const string = [a, b, a.clone().setY(a.y - 0.035), b, b.clone().setY(b.y - 0.035), a.clone().setY(a.y - 0.035)];
+        const flag = [a.clone().lerp(b, 0.12), b.clone().lerp(a, 0.12), middle.setY(middle.y - 0.36)];
+        string.forEach((p) => { points.push(p.x, p.y, p.z); tints.push(0.1, 0.09, 0.12); uvs.push(0, 0); });
+        flag.forEach((p, corner) => { points.push(p.x, p.y, p.z); tints.push(...colours[i % colours.length].toArray()); uvs.push(corner === 2 ? 1 : 0, 0); });
+      }
+    };
+    const top = ([x, z]) => new THREE.Vector3(x + 0.5, this.heightAt(x + 0.5, z + 0.5) + 2.3, z + 0.5);
+    for (const [from, to] of [[[26, 19], [38, 19]], [[26, 19], [26, 24]], [[38, 19], [38, 24]], [[29, 11], [35, 11]]]) flags(top(from), top(to));
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(points.map((_, i) => [0, 0.6, 0.8][i % 3]), 3));
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.time = this.clock;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float time;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          float wind = sin(time * 2.6 + position.x * 1.7 + position.z) * uv.x;
+          transformed += vec3(wind * 0.05, abs(wind) * 0.05, wind * 0.12);`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
+        THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
+    };
+    material.customProgramCacheKey = () => 'bunting';
+    this.group.add(new THREE.Mesh(geometry, material));
   }
 
   /** The height of the ground at any point, in cells: x 3.5 is the middle of cell 3. */
@@ -225,10 +291,12 @@ export class Town {
       if (!plants.has(name)) plants.set(name, []);
       plants.get(name).push({ x: x + 0.5, y: this.heightAt(x + 0.5, z + 0.5) - 0.02, z: z + 0.5, ...options });
     };
+    this.blossoms = [];
     this.map.props.forEach(([kind, x, z, w = 1, d = 1], index) => {
       const y = this.heightAt(x + 0.5, z + 0.5);
       const cx = x + w / 2, cz = z + d / 2;
       const size = 0.88 + hash(x, z, 31) * 0.26, flip = hash(x, z, 32) > 0.5;
+      if (kind === 'blossom') this.blossoms.push(new THREE.Vector3(cx, y, cz));
       switch (kind) {
         case 'tree': case 'blossom': case 'pine': plant(`${kind}${index % 3}`, x, z, { scale: size, flip }); break;
         case 'bush': plant(`bush${index % 4}`, x, z, { scale: size, flip }); break;

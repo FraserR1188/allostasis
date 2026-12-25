@@ -7,6 +7,7 @@ export class Playback {
     this.moves = new Map(); // name -> their moves, in order
     this.says = [];
     this.feels = [];
+    this.feelings = new Map(); // the same, by name
     this.bodies = new Map(); // name -> body budget records, in order
     this.nights = [];
     this.troubles = []; // missed conversations and minds that could not answer
@@ -26,6 +27,7 @@ export class Playback {
         case 'say': this.says.push(record); break;
         case 'feel':
           this.feels.push(record);
+          push(this.feelings, record.who, record);
           push(this.bodies, record.who, record);
           push(this.seen, record.who, record);
           break;
@@ -72,7 +74,7 @@ export class Playback {
   }
 
   feelingOf(name, t) {
-    return latest(this.feels.filter((feel) => feel.who === name), t);
+    return latest(this.feelings.get(name) ?? [], t);
   }
 
   /** Conversations as pairs: what was said, and the answer if there was one. */

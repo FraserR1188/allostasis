@@ -2,7 +2,7 @@
 // lid: the front wall, upper floor and roof lift away so you can look inside.
 
 import * as THREE from 'three';
-import { Batch, box, cutout, pixelTexture, surface, turnUV } from './build.js';
+import { Batch, box, crumbling, cutout, pixelTexture, surface, turnUV } from './build.js';
 import { darker, lighter, PIXELS } from './pixels.js';
 import * as paint from './textures.js';
 
@@ -31,11 +31,20 @@ export class House {
     this.lift = 0; // 0 closed, 1 open
     this.light = 0; // the lights are on while somebody is up
     this.occupied = false;
-    this.lidMaterials = [];
+    this.gone = { value: 0 }; // how much of the lid has crumbled away
     this.group = new THREE.Group();
     this.room = this._room();
     this.lid = this._lid();
+    this.changed = true; // its shadow needs drawing again
     this.room.visible = false;
+    // Crumbling costs a little, so a closed lid wears plain materials.
+    this.dress = [];
+    for (const mesh of this.lid.children) {
+      const twin = crumbling(mesh.material, this.gone);
+      night.twin(mesh.material, twin);
+      this.dress.push([mesh, mesh.material, twin]);
+    }
+    if (this.hands) this.lid.add(...this.hands);
     this.group.add(this._shell(), this.room, this.lid);
   }
 
@@ -46,24 +55,27 @@ export class House {
     if (this.lift === goal) return;
     const step = seconds / 0.45;
     this.lift = this.lift < goal ? Math.min(goal, this.lift + step) : Math.max(goal, this.lift - step);
+    this.show();
+  }
+
+  show() {
     const eased = this.lift ** 2 * (3 - 2 * this.lift);
-    this.lid.position.y = eased * 1.6;
+    this.gone.value = eased;
+    const before = this.look;
+    this.look = [this.lift < 1, this.lift > 0, this.lift < 0.5].join();
+    this.changed ||= this.look !== before;
+    this.lid.position.y = eased * 0.7;
     this.lid.visible = this.lift < 1;
     this.room.visible = this.lift > 0;
-    for (const material of this.lidMaterials) {
-      material.transparent = this.lift > 0;
-      material.opacity = 1 - eased;
+    for (const [mesh, solid, twin] of this.dress) {
+      mesh.material = this.lift > 0 ? twin : solid;
+      mesh.castShadow = this.lift < 0.5;
     }
   }
 
   contains(x, z) {
     const { data } = this;
     return x >= data.x - 0.5 && x < data.x + data.w && z >= data.z - 0.5 && z < data.z + data.d - 0.45;
-  }
-
-  _own(material) {
-    this.lidMaterials.push(material);
-    return material;
   }
 
   /** Ground-floor side and back walls and the floor: always there. */
@@ -120,20 +132,30 @@ export class House {
     const { data, floorY: y, height, night } = this;
     const { x, z, w, d } = data;
     const batch = new Batch();
-    const wall = this._own(surface(paint.surfaces[data.wall](data.colour)));
-    const roof = this._own(surface(paint.surfaces.roof(data.roof)));
-    const trim = this._own(surface(paint.flat(data.wall === 'timber' ? data.trim : darker(data.trim, 0.12))));
-    const stone = this._own(surface(paint.surfaces.rough('#8f8577')));
+    const wall = surface(paint.surfaces[data.wall](data.colour));
+    const roof = surface(paint.surfaces.roof(data.roof));
+    const trim = surface(paint.flat(data.wall === 'timber' ? data.trim : darker(data.trim, 0.12)));
+    const stone = surface(paint.surfaces.rough('#8f8577'));
 
     // The front, painted as one picture with windows that light up
     const cut = GROUND_FLOOR * PIXELS;
-    const { wall: picture, glow } = paint.paintFront(data, height, cut);
-    const front = this._own(new THREE.MeshLambertMaterial({
+    const { wall: picture, glow, sills } = paint.paintFront(data, height, cut);
+    const front = new THREE.MeshLambertMaterial({
       map: pixelTexture(picture, false), emissiveMap: pixelTexture(glow, false), emissive: '#ffffff', emissiveIntensity: 0,
       side: THREE.DoubleSide,
-    }));
+    });
     night.window(front, this);
-    batch.card(front, x + w / 2, y, z + d, w, height);
+    batch.card(front, x + w / 2, y, z + d + 0.012, w, height); // just clear of the side walls
+
+    // Flowers on the upstairs sills, unless a shop sign hangs there
+    if (!data.sign) {
+      const flowers = cutout(paint.paintWindowBox(data.x), this.clock);
+      for (const [left, bottom, wide] of sills) {
+        const at = x + (left + wide / 2) / PIXELS, sill = y + bottom / PIXELS;
+        batch.box(trim, at, sill - 0.2, z + d + 0.13, wide / PIXELS + 0.2, 0.2, 0.24);
+        batch.card(flowers, at, sill - 0.06, z + d + 0.27, wide / PIXELS + 0.3, 0.42);
+      }
+    }
 
     if (height > GROUND_FLOOR) {
       const up = height - GROUND_FLOOR;
@@ -147,19 +169,19 @@ export class House {
     batch.box(stone, x + data.door + 0.5, y, z + d + 0.2, 1.3, 0.08, 0.4); // doorstep
 
     if (data.awning) {
-      const stripes = this._own(surface(paint.surfaces.stripes(data.awning)));
+      const stripes = surface(paint.surfaces.stripes(data.awning));
       const slope = box(w - 0.3, 0.06, 1.25, stripes.userData.tile).rotateX(0.42);
       batch.add(stripes, slope.translate(x + w / 2, y + 2.62, z + d + 0.56));
       batch.box(stripes, x + w / 2, y + 2.14, z + d + 1.12, w - 0.3, 0.24, 0.04);
     }
     if (data.sign) {
       const board = paint.paintSign(data.sign, data.awning ? darker(data.awning, 0.2) : darker(data.roof, 0.15), '#f6e7bd');
-      const sign = this._own(new THREE.MeshLambertMaterial({ map: pixelTexture(board, false) }));
+      const sign = new THREE.MeshLambertMaterial({ map: pixelTexture(board, false) });
       const wide = Math.min(w - 0.6, board.width / PIXELS), tall = (wide / board.width) * board.height;
       // Over the ground floor, or fixed to the gutter if there is only one floor
       const high = data.awning || data.storeys > 1 || data.roof_shape === 'front';
       const at = high ? y + 2.94 : y + 2.36, front = z + d + (high ? 0 : 0.5);
-            batch.box(trim, x + w / 2, at - 0.05, front + 0.07, wide + 0.12, tall + 0.1, 0.1);
+      batch.box(trim, x + w / 2, at - 0.05, front + 0.07, wide + 0.12, tall + 0.1, 0.1);
       batch.card(sign, x + w / 2, at, front + 0.13, wide, tall);
     }
     if (data.clock) this._clockTower(batch, wall, roof, trim, top);
@@ -197,7 +219,7 @@ export class House {
     batch.add(wall, gable(w, rise).translate(x + w / 2, top, z + d - 0.01));
     batch.add(wall, gable(w, rise).translate(x + w / 2, top, z + 0.01));
     // A little round window under the point
-    const glass = this._own(new THREE.MeshLambertMaterial({ color: '#58788c', emissive: '#ffb45c', emissiveIntensity: 0 }));
+    const glass = new THREE.MeshLambertMaterial({ color: '#58788c', emissive: '#ffb45c', emissiveIntensity: 0 });
     this.night.window(glass, this);
     batch.add(trim, new THREE.CircleGeometry(0.46, 10).translate(x + w / 2, top + rise * 0.4, z + d + 0.02));
     batch.add(glass, new THREE.CircleGeometry(0.33, 10).translate(x + w / 2, top + rise * 0.4, z + d + 0.04));
@@ -208,7 +230,7 @@ export class House {
 
   _dormers(batch, wall, roof, trim, top, rise, angle) {
     const { x, z, w, d } = this.data;
-    const glass = this._own(new THREE.MeshLambertMaterial({ color: '#58788c', emissive: '#ffb45c', emissiveIntensity: 0 }));
+    const glass = new THREE.MeshLambertMaterial({ color: '#58788c', emissive: '#ffb45c', emissiveIntensity: 0 });
     this.night.window(glass, this);
     const front = z + d / 2 + 1.75, floor = top + rise - 1.75 * Math.tan(angle);
     for (const at of w > 6 ? [x + w * 0.3, x + w * 0.66] : [x + w * 0.42]) {
@@ -224,9 +246,9 @@ export class House {
   }
 
   _stack(batch, x, y, z) {
-    const brick = this._own(surface(paint.surfaces.brick('#9c5a45')));
-    const cap = this._own(surface(paint.flat('#c9b48f')));
-    const pot = this._own(surface(paint.flat('#b5653f')));
+    const brick = surface(paint.surfaces.brick('#9c5a45'));
+    const cap = surface(paint.flat('#c9b48f'));
+    const pot = surface(paint.flat('#b5653f'));
     batch.box(brick, x, y, z, 0.75, 1.9, 0.6);
     batch.box(cap, x, y + 1.9, z, 0.9, 0.14, 0.75);
     for (const side of [-0.18, 0.18]) batch.add(pot, new THREE.CylinderGeometry(0.1, 0.13, 0.36, 8).translate(x + side, y + 2.22, z));
@@ -243,13 +265,13 @@ export class House {
     spire.setIndex([...Array(spire.attributes.position.count).keys()]);
     batch.add(roof, spire.translate(middle, top + 5.2, front - 1));
     batch.box(trim, middle, top + 6.4, front - 1, 0.08, 1, 0.08);
-    const face = this._own(new THREE.MeshLambertMaterial({
+    const face = new THREE.MeshLambertMaterial({
       map: pixelTexture(paint.paintClock(), false), alphaTest: 0.5, emissive: '#ffd890', emissiveIntensity: 0,
-    }));
+    });
     this.night.window(face, { light: 1 }, 0.5);
     batch.card(face, middle, top + 1.3, front + 0.37, 1.9, 1.9);
     // The hands are separate so that they can tell the town's time.
-    const ink = this._own(new THREE.MeshLambertMaterial({ color: '#3a2a22' }));
+    const ink = new THREE.MeshLambertMaterial({ color: '#3a2a22' });
     this.hands = [[0.09, 0.5], [0.06, 0.74]].map(([wide, long]) => {
       const hand = new THREE.Mesh(new THREE.PlaneGeometry(wide, long).translate(0, long / 2 - 0.05, 0), ink);
       hand.position.set(middle, top + 2.25, front + 0.4);
@@ -265,7 +287,7 @@ export class House {
   _bell(batch, trim, roof, top) {
     const { x, z, w, d } = this.data;
     const middle = x + w / 2, peak = top + d * 0.4, depth = z + d / 2;
-    const brass = this._own(new THREE.MeshLambertMaterial({ color: '#d9a93f' }));
+    const brass = new THREE.MeshLambertMaterial({ color: '#d9a93f' });
     batch.box(trim, middle, peak - 0.3, depth, 1.3, 0.5, 1.3);
     for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) batch.box(trim, middle + a * 0.5, peak + 0.2, depth + b * 0.5, 0.13, 1, 0.13);
     batch.add(brass, new THREE.CylinderGeometry(0.12, 0.3, 0.45, 10).translate(middle, peak + 0.75, depth));

@@ -78,7 +78,7 @@ export class Batch {
 }
 
 /** Plants and other cut-outs. They sway if `sway` is more than 0. */
-export function cutout(canvas, clock, sway = 0) {
+export function cutout(canvas, clock = null, sway = 0) {
   const material = new THREE.MeshLambertMaterial({
     map: pixelTexture(canvas, false), alphaTest: 0.5, side: THREE.DoubleSide,
   });
@@ -100,6 +100,76 @@ export function cutout(canvas, clock, sway = 0) {
   };
   material.customProgramCacheKey = () => `cutout${sway}`;
   return material;
+}
+
+/** Many cards that share one big picture. Each shows its own piece of it, and
+ * can breathe a little. Set `piece` to left, bottom, width and height (0 to 1). */
+export class Cards {
+  constructor(geometry, picture, count, clock) {
+    const each = (size) => new THREE.InstancedBufferAttribute(new Float32Array(count * size), size).setUsage(THREE.DynamicDrawUsage);
+    this.pieces = each(4);
+    this.breaths = each(1);
+    geometry.setAttribute('piece', this.pieces);
+    geometry.setAttribute('breath', this.breaths);
+    const material = cutout(picture);
+    const facing = material.onBeforeCompile;
+    material.onBeforeCompile = (shader) => {
+      facing(shader);
+      shader.uniforms.time = clock;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float time;\nattribute vec4 piece;\nattribute float breath;')
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = piece.xy + uv * piece.zw;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y *= 1.0 + breath * 0.014 * sin(time * 2.4 + instanceMatrix[3].x * 3.0);');
+    };
+    material.customProgramCacheKey = () => 'cards';
+    this.mesh = copies(geometry, material, count);
+    this.mesh.receiveShadow = true;
+  }
+
+  /** Call after moving the cards about. */
+  changed(count) {
+    this.mesh.count = count;
+    this.mesh.visible = count > 0;
+    this.mesh.instanceMatrix.needsUpdate = this.pieces.needsUpdate = this.breaths.needsUpdate = true;
+  }
+}
+
+/** Copies of one shape that will be moved often. */
+export function copies(geometry, material, count) {
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
+  return mesh;
+}
+
+/** Put one copy somewhere, without making any new objects. */
+export function move(mesh, index, x, y, z, size = 1) {
+  const { array } = mesh.instanceMatrix, at = index * 16;
+  array.fill(0, at, at + 16);
+  array[at] = array[at + 5] = array[at + 10] = size;
+  array[at + 12] = x;
+  array[at + 13] = y;
+  array[at + 14] = z;
+  array[at + 15] = 1;
+}
+
+/** A twin of a material that can crumble away, pixel by pixel, as `gone` goes from 0 to 1. */
+export function crumbling(material, gone) {
+  const twin = material.clone();
+  twin.onBeforeCompile = (shader) => {
+    shader.uniforms.gone = gone;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 crumbAt;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\ncrumbAt = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 crumbAt;\nuniform float gone;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        vec3 crumb = floor(crumbAt * 8.0 + 0.01);
+        if (fract(sin(dot(crumb, vec3(12.99, 78.23, 37.72))) * 43758.55) < gone) discard;`);
+  };
+  twin.customProgramCacheKey = () => 'crumbling';
+  return twin;
 }
 
 /** A standing card, lit as if it were round rather than flat. */
