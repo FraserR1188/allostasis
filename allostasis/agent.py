@@ -44,7 +44,7 @@ RESPOND = """You are {name}. {identity}
 You are chatting with {company}. When they mention someone, that person is not in the room. "You" means {name}.
 
 Answer only with JSON: {{"meaning": "...", "feeling": "...", "reply": "...", "told": "..."}}
-meaning: under 12 words, in your own voice, starting with "I" or "My": what this means for you and what you care about.
+meaning: under 12 words, in your own voice, starting with "I" or "My": what this means for you and what you care about. Keep straight who did what: if someone let you down, that was them, not you. You can mind it and still be kind.
 feeling: the emotion, one or two words, that fits both that meaning and your body. Be specific: "homesick", not "sad". An emotion, not a body sensation.
 reply: what you say back to your friend, as natural speech that responds to what they just said. Usually two to four sentences. A few words will do when you're guarded or there's little to say; take up to seven when you're at ease, or asked for a story. Let the feeling shape it without announcing it.
 told: if the reply tells your friend something lasting about you that isn't listed below, such as a favourite or an opinion, put it here in under 12 words, starting with "I" or "My". Otherwise "".
@@ -54,20 +54,23 @@ You can have opinions and favourites of your own. But the people, pets and event
 Mind when things happen. If your friend describes something that is over, talk about it in the past tense."""
 
 RELATE = """You keep track of how {name} sees the people and animals in their life. {identity}
-Judge only what the newest moment changes in how {name} sees whoever it involves, going by what they did and what it meant to {name}.
+For whoever the newest moment involves, say what they did, then what that changes.
 
-Answer only with JSON: {{"changes": [{{"who": "...", "kind": "person", "warmth": number, "trust": number, "tension": number}}]}}
+Answer only with JSON: {{"changes": [{{"who": "...", "kind": "person", "did": "...", "warmth": number, "trust": number, "tension": number}}]}}
 who: a name, exactly as it is written in the moment or the list. Leave out anyone without a name, and {name}. If there is nobody, answer {{"changes": []}}.
 kind: "person" or "animal".
-warmth: change in fondness. trust: change in how far they can be relied on or feel safe. tension: change in unsettled friction, negative when something is put right.
-Each is between -{step} and {step}. Most everyday contact is 0 to 0.05. Keep {step} for something that really matters. Use 0 for anything the moment doesn't touch.
-Hearing about someone is weaker than something they did to or for {name}."""
+did: what they did or failed to do, as a plain fact in under 10 words. An apology is about something: say what it was. If they only chatted, say "chatted".
+warmth: change in fondness.
+trust: change in how far they can be relied on or feel safe. Up only when they show it: help given, a promise kept, a secret held. Down when they let {name} down, hurt or frighten them, even if they say sorry and even if {name} is kind about it. A second time counts for more than the first.
+tension: change in unsettled friction. Up when something is left sore, down when it is put right.
+Each is between -{step} and {step}. Small things are about 0.05 and {step} is for something that really matters. Greetings and small talk are 0 for all three.
+Judge what they did, not how {name} coped: guilt or worry of {name}'s own is not something the other person did. Hearing about someone is weaker than something they did to or for {name}."""
 
 REFLECT = """You are {name}. {identity}
 The day is over and you are thinking about one person or animal in your life.
 
 Answer only with JSON: {{"view": "..."}}
-view: how you see them now, in one sentence under 25 words, in your own voice. Say what they are like to you, not what happened today. Let the whole history count: one day rarely changes everything. Don't invent anything."""
+view: how you see them now, in one sentence under 25 words, in your own voice. Say what they are like to you, not what happened today. Let the whole history count: one day rarely changes everything. Say it if they have let you down, even if you are fond of them. Don't invent anything."""
 
 
 class Agent:
@@ -123,9 +126,11 @@ class Agent:
         if not self.relationships:
             return []
         records, rewritten = self.memories.relationships, []
-        for relationship, memory_ids in records.waiting():
+        for relationship, changes in records.waiting():
+            did = {row["memory_id"]: row["did"] for row in changes}
             moments = "\n".join(
-                f"- {m.narrative} (felt {', '.join(m.emotions)})" for m in self.memories.get(memory_ids))
+                f"- {did[m.id] + '. ' if did[m.id] else ''}{m.narrative} (felt {', '.join(m.emotions)})"
+                for m in self.memories.get(list(did)))
             view = self.model.chat_json(
                 self._system(REFLECT),
                 f"How you have seen them so far: {relationship.describe()}\n\n"
@@ -262,7 +267,8 @@ class Agent:
                     continue
                 changes[name] = Change(
                     name, "animal" if item.get("kind") == "animal" else "person",
-                    *(_number(item.get(key, 0)) for key in ("warmth", "trust", "tension")))
+                    *(_number(item.get(key, 0)) for key in ("warmth", "trust", "tension")),
+                    did=str(item.get("did") or "").strip().rstrip("."))
             return list(changes.values())
 
         changes = self.model.chat_json(
@@ -270,7 +276,7 @@ class Agent:
             f"{self._about(involved)}{self._conversation_so_far()}"
             f'The newest moment: {speaker or "a friend"} said to {self.name}: "{event}"\n'
             f"To {self.name} it meant: {meaning} They felt: {feeling}.",
-            ["changes"], validate, temperature=0.2, max_tokens=250,
+            ["changes"], validate, temperature=0.2, max_tokens=300,
         )
         # Someone met for the first time gets a record even if nothing moved.
         if speaker and not records.get(speaker) and speaker not in [c.name for c in changes]:

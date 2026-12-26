@@ -56,7 +56,7 @@ NEW = {
     ],
 }
 
-# For tuning relationships. Noah's seven-day test is kept apart from these on
+# Maya was tuned on these on 26 December 2026. Noah's seven-day test is kept apart from these on
 # purpose: don't add him here.
 SLEEP = "/sleep"
 RELATIONSHIPS = {
@@ -78,10 +78,45 @@ RELATIONSHIPS = {
     "Family": ["Your brother says he'll do your accounts, if you'll let him."],
     "Somebody else's family": ["My mum's driving me up the wall."],
 }
-SPEAKERS = {"Kind, then unreliable": "Priya"}  # otherwise an unnamed friend
+
+# Not tuned on. Read these to see if the tuning carried over to other people and
+# other kinds of moment. Once she is adjusted because of one, it is used up.
+FRESH = {
+    "Borrowed and brought back": [
+        "Could I borrow your big trolley till tonight?",
+        SLEEP,
+        "Here's your trolley. I gave it a clean while I had it.",
+    ],
+    "Said too much": [
+        "I told a few people you'd been crying in the shop. I hope that's all right.",
+        SLEEP,
+        "I shouldn't have told them. It was yours to tell, and I've said so to all of them.",
+    ],
+    "Just passing": ["Hiya.", "Cold out, isn't it?", "Right, see you later."],
+    "A dog with a temper": [
+        "Careful, that's Pickle. He's just snapped at your hand!",
+        SLEEP,
+        "Pickle's brought you his ball. He's wagging his whole back end.",
+    ],
+}
+# What a person would probably expect, to read the results against. Never shown to Maya.
+EXPECTED = {
+    "Kind, then unreliable": "warmth up at first, then trust falls twice; she may stay fond of her",
+    "A cat who keeps coming back": "warmth up; little change on the morning he is missing",
+    "Family": "little change, perhaps some tension",
+    "Somebody else's family": "nobody recorded",
+    "Borrowed and brought back": "trust up when the trolley comes back",
+    "Said too much": "trust down and tension up, then tension eases",
+    "Just passing": "no change",
+    "A dog with a temper": "trust down, then warmth up a little",
+}
+SPEAKERS = {  # otherwise an unnamed friend
+    "Kind, then unreliable": "Priya", "Borrowed and brought back": "Marcus",
+    "Said too much": "Leah", "Just passing": "Omar",
+}
 SCENES = {
-    "new": NEW, "tuned": TUNED, "relationships": RELATIONSHIPS,
-    "all": {**NEW, **TUNED, **RELATIONSHIPS},
+    "new": NEW, "tuned": TUNED, "relationships": RELATIONSHIPS, "fresh": FRESH,
+    "all": {**NEW, **TUNED, **RELATIONSHIPS, **FRESH},
 }
 
 
@@ -101,7 +136,7 @@ def describe(moment, seconds, speaker=None):
     if moment.told:
         lines.append(f"- noted: {moment.told}")
     lines += [
-        f"- {c.name}: warmth {c.warmth:+.2f}, trust {c.trust:+.2f}, tension {c.tension:+.2f}"
+        f"- {c.name} ({c.did or 'was there'}): warmth {c.warmth:+.2f}, trust {c.trust:+.2f}, tension {c.tension:+.2f}"
         for c in moment.changes
     ]
     lines += [f"- recalled [{score:.2f}]: {m.narrative}" for score, m in moment.recalled]
@@ -128,7 +163,11 @@ def main():
         agent = Agent.load(args.character, model, embed, ":memory:", clock=lambda: NOW,
                            relationships=not args.no_relationships)
         speaker = SPEAKERS.get(title)
-        report += [f"## {title}", ""]
+        heading = [f"## {title}", ""]
+        if title in EXPECTED and not args.no_relationships:
+            heading += [f"*Expected: {EXPECTED[title]}*", ""]
+        report += heading
+        print("\n".join(heading))
         for event in events:
             start = time.perf_counter()
             try:

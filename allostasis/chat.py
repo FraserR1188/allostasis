@@ -36,7 +36,8 @@ def show(name, moment):
     if moment.told:
         print(f"  noted     {moment.told}")
     for c in moment.changes:
-        print(f"  {c.name}: warmth {c.warmth:+.2f}, trust {c.trust:+.2f}, tension {c.tension:+.2f}")
+        moved = f"warmth {c.warmth:+.2f}, trust {c.trust:+.2f}, tension {c.tension:+.2f}"
+        print(f"  {c.name} {c.did or 'was there'}: {moved if c.moved else 'no change'}")
     for score, memory in moment.recalled:
         print(f"  recalled  [{score:.2f}] {memory.narrative[:80]}")
     print()

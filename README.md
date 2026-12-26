@@ -84,7 +84,8 @@ uv run python -m allostasis.review         # fixed scenes, saved to runs/
 ```
 
 The review runs the newest scenes. Add `--scenes tuned` for the ones Maya was
-tuned on, `--scenes relationships` for people and a cat, or `--scenes all`.
+tuned on, `--scenes relationships` for the people and the cat she was tuned on,
+`--scenes fresh` for relationships she has not been tuned on, or `--scenes all`.
 
 To be somebody in particular, so that a relationship builds up over days:
 
@@ -123,8 +124,11 @@ trust, tension, and a sentence on how she sees them. Her starting records are in
 
 - When someone she knows is involved, she also recalls memories of them, so they
   shape what her body expects.
-- After each moment a third model call says what changed. The code caps each step
-  at 0.2 and logs it with the memory that caused it.
+- After each moment a third model call says what the person did and what that
+  changes. The code caps each step at 0.2 and logs it with the memory that caused it.
+- The prompt says that being let down lowers trust, even when Maya is kind about
+  it, and that small talk changes nothing. That is an assumption built in, not
+  something she works out, so say so in any write-up.
 - At `/sleep` she rewrites the sentence for anyone something happened with. This
   stands in for the full nightly cycle.
 - Records are one-way: how Maya sees Noah, not how he sees her.

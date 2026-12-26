@@ -16,6 +16,8 @@ from .body_budget import clamp
 # A starting guess: tune it before the experiments, then freeze it.
 MAX_STEP = 0.2
 
+NOT_NAMES = {"my", "your", "our", "his", "her", "their", "the", "a", "an", "some", "somebody", "someone"}
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS relationships (
     id INTEGER PRIMARY KEY,
@@ -35,6 +37,7 @@ CREATE TABLE IF NOT EXISTS relationship_changes (
     trust REAL NOT NULL,
     tension REAL NOT NULL,
     view TEXT,
+    did TEXT NOT NULL DEFAULT '',
     happened_at TEXT NOT NULL
 );
 """
@@ -79,6 +82,11 @@ class Change:
     warmth: float = 0.0
     trust: float = 0.0
     tension: float = 0.0
+    did: str = ""  # what they did, as a plain fact
+
+    @property
+    def moved(self):
+        return any((self.warmth, self.trust, self.tension))
 
 
 class Relationships:
@@ -87,6 +95,10 @@ class Relationships:
     def __init__(self, db):
         self._db = db
         db.executescript(SCHEMA)
+        columns = [row["name"] for row in db.execute("PRAGMA table_info(relationship_changes)")]
+        if "did" not in columns:  # a database from before 26 December 2026
+            with db:
+                db.execute("ALTER TABLE relationship_changes ADD COLUMN did TEXT NOT NULL DEFAULT ''")
 
     def __len__(self):
         return self._db.execute("SELECT COUNT(*) FROM relationships").fetchone()[0]
@@ -124,7 +136,7 @@ class Relationships:
             "trust": clamp(before.trust + _step(change.trust), -1, 1),
             "tension": clamp(before.tension + _step(change.tension), 0, 1),
         }
-        made = Change(before.name, before.kind, **{
+        made = Change(before.name, before.kind, did=change.did, **{
             key: value - getattr(before, key) for key, value in after.items()})
         with self._db:
             self._db.execute(
@@ -132,9 +144,9 @@ class Relationships:
                 (*after.values(), before.name),
             )
             self._db.execute(
-                "INSERT INTO relationship_changes (name, memory_id, warmth, trust, tension, happened_at)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (before.name, memory_id, made.warmth, made.trust, made.tension, when),
+                "INSERT INTO relationship_changes (name, memory_id, warmth, trust, tension, did, happened_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (before.name, memory_id, made.warmth, made.trust, made.tension, made.did, when),
             )
         return made
 
@@ -152,21 +164,25 @@ class Relationships:
             "SELECT * FROM relationship_changes WHERE name = ? ORDER BY id", (name,))]
 
     def waiting(self):
-        """(record, memory ids) for everyone something has happened with since
-        the character last reflected on them."""
+        """(record, changes) for everyone who has moved since the character last
+        reflected on them, and for anyone they have no view of yet."""
         result = []
         for relationship in self.all():
             fresh = []
             for row in self.history(relationship.name):
-                fresh = [] if row["view"] is not None else [*fresh, row["memory_id"]]
-            if fresh:
+                fresh = [] if row["view"] is not None else [*fresh, row]
+            moved = any(row["warmth"] or row["trust"] or row["tension"] for row in fresh)
+            if fresh and (moved or not relationship.view):
                 result.append((relationship, fresh))
         return result
 
 
 def is_named_in(name, text):
-    """Is this name really in the text, capital letter and all?"""
-    return name[:1].isupper() and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text) is not None
+    """Is this a real name, and is it in the text? "My mum" isn't one."""
+    words = name.split()
+    if not words or words[0].lower() in NOT_NAMES or not all(word[0].isupper() for word in words):
+        return False
+    return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text) is not None
 
 
 def _mentions(text, name):

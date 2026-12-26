@@ -175,3 +175,41 @@ def test_everyone_tagged_in_a_seed_memory_has_a_starting_record():
     spec = json.loads(MAYA.read_text())
     tagged = {name for memory in spec["memories"] for name in memory.get("who", [])}
     assert tagged == {r["name"] for r in spec["relationships"]}
+
+
+# Found by the first run on the real model, 26 December 2026
+
+def test_a_friends_mum_is_not_a_name():
+    """Qwen really answered "My mum"."""
+    agent = make_agent(relating=[change("My mum", tension=0.05)])
+    assert agent.experience("My mum's driving me up the wall.").changes == []
+
+
+def test_small_talk_is_only_thought_over_the_first_time():
+    agent = make_agent(turns=2, relating=[change("Priya"), change("Priya")],
+                       after=['{"view": "Easy company."}'])
+    agent.experience("Hi", "Priya")
+    agent.model.replies.insert(0, agent.model.replies.pop())  # the view comes first, then the second turn
+    assert [r.view for r in agent.sleep()] == ["Easy company."]
+    agent.experience("Hi again", "Priya")
+    assert agent.sleep() == []
+
+
+def test_what_they_did_is_logged_and_thought_over():
+    broke = json.dumps({"changes": [{"who": "Priya", "kind": "person", "did": "Forgot to mind the shop.",
+                                     "warmth": 0, "trust": -0.1, "tension": 0.1}]})
+    agent = make_agent(relating=[broke], after=['{"view": "Kind, but not to be relied on."}'])
+    assert agent.experience("I forgot the shop", "Priya").changes[0].did == "Forgot to mind the shop"
+    assert agent.memories.relationships.history("Priya")[0]["did"] == "Forgot to mind the shop"
+    agent.sleep()
+    assert "- Forgot to mind the shop. Priya told me" in agent.model.prompts[-1][1]
+
+
+def test_a_database_from_the_day_before_is_upgraded(tmp_path):
+    path = tmp_path / "maya.db"
+    agent = make_agent(relating=[change("Priya", warmth=0.05)], path=path)
+    agent.experience("Hi", "Priya")
+    agent.memories._db.executescript("ALTER TABLE relationship_changes DROP COLUMN did")
+    again = make_agent(path=path, relating=[change("Priya", trust=0.1)])
+    again.experience("Hi", "Priya")
+    assert len(again.memories.relationships.history("Priya")) == 2
