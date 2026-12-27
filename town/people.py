@@ -34,7 +34,7 @@ JOBS = [
     ("doctor", "surgery", "08:20", "17:40", "seeing patients", 1, False),
     ("nurse", "surgery", "08:00", "17:00", "seeing patients", 1, False),
     ("gardener", "allotment", "07:40", "16:00", "weeding", 1, False),
-    ("joiner", "workshop", "08:20", "16:50", "sawing", 1, False),
+    ("apprentice mechanic", "workshop", "08:20", "16:50", "patching a tyre", 1, False),
 ]
 # Everyone without one of those jobs.
 FREE = ["retired", "student", "writer", "boat owner", "painter", "parent"]

@@ -339,10 +339,12 @@ function shopWindow(wall, id, x, bottom, width) {
       wall.rect(at, bottom - 3, 3, 3, '#f4ead2');
       wall.dot(at + 3, bottom - 2, '#f4ead2');
     } else if (id === 'workshop') {
-      const wood = ['#a8743f', '#8a5a33'][Math.floor(roll() * 2)];
-      wall.rect(at, bottom - 5, 4, 1, wood);
-      wall.rect(at, bottom - 4, 1, 4, wood);
-      wall.rect(at + 3, bottom - 4, 1, 4, wood);
+      const tyre = ['#24242c', '#5a4334'][Math.floor(roll() * 2)];
+      for (const edge of [0, 4]) {
+        wall.rect(at + 1, bottom - 5 + edge, 3, 1, tyre);
+        wall.rect(at + edge, bottom - 4, 1, 3, tyre);
+      }
+      wall.dot(at + 2, bottom - 3, '#b9c0c6');
     } else {
       const jar = ['#c8453b', '#d79b35', '#5b8a4a', '#8a4f8f'][Math.floor(roll() * 4)];
       wall.rect(at, bottom - 5, 3, 5, jar);
@@ -649,9 +651,27 @@ export function paintGlow() {
 export function paintShelf(kind, seed) {
   const board = easel(16, 32);
   const roll = random(`${kind}${seed}`);
-  const wood = kind === 'toolwall' ? '#a08a68' : '#7a5236';
+  const pegs = kind === 'toolwall' || kind === 'biketools';
+  const wood = pegs ? '#a08a68' : '#7a5236';
   board.rect(0, 0, 16, 32, wood);
-  board.rect(1, 1, 14, 30, darker(wood, kind === 'toolwall' ? 0.08 : 0.45));
+  board.rect(1, 1, 14, 30, darker(wood, pegs ? 0.08 : 0.45));
+  if (kind === 'biketools') {
+    for (const [x, tall] of [[2, 6], [5, 8], [8, 5]]) { // spanners
+      board.rect(x, 4, 1, tall, '#b9c0c6');
+      board.rect(x - 1, 3, 3, 1, '#b9c0c6');
+      board.dot(x, 4 + tall, '#8f97a0');
+    }
+    board.rect(12, 3, 2, 9, '#c8453b'); // a pump
+    board.rect(11, 2, 4, 1, '#30303a');
+    for (const edge of [0, 10]) { // a spare wheel
+      board.rect(5, 17 + edge, 7, 1, '#24242c');
+      board.rect(3 + edge, 19, 1, 7, '#24242c');
+    }
+    for (const [x, y] of [[4, 18], [12, 18], [4, 26], [12, 26]]) board.dot(x, y, '#24242c');
+    board.rect(4, 22, 9, 1, '#b9c0c6');
+    board.rect(8, 18, 1, 9, '#b9c0c6');
+    return board.element;
+  }
   if (kind === 'toolwall') {
     board.rect(3, 4, 2, 9, '#7a5236');
     board.rect(1, 3, 6, 3, '#8f97a0');

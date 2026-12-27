@@ -341,7 +341,7 @@ export function furnish(batch, kind, x, y, z, seed, night, clock = { value: 0 })
       batch.box(common('brick', '#a35a43'), x, y, z, 1, 2, 0.9);
       batch.card(oven, x, y, z + 0.46, 1, 2);
       break;
-    case 'bookcase': case 'shelf': case 'breadshelf': case 'toolwall': case 'blackboard':
+    case 'bookcase': case 'shelf': case 'breadshelf': case 'toolwall': case 'biketools': case 'blackboard':
       batch.box(dark, x, y, z - 0.18, 0.98, 2, 0.5);
       batch.card(shelfFront(kind, seed), x, y, z + 0.08, 0.98, 2);
       break;
@@ -358,7 +358,8 @@ export function furnish(batch, kind, x, y, z, seed, night, clock = { value: 0 })
       }
       break;
     }
-    case 'table': case 'desk': case 'workbench': case 'cafetable': {
+    case 'table': case 'desk': case 'workbench': case 'wheelbench': case 'cafetable': {
+      const bench = kind === 'workbench' || kind === 'wheelbench';
       const w = kind === 'cafetable' ? 0.34 : 0.4;
       if (kind === 'cafetable') {
         batch.box(iron, x, y, z, 0.1, 0.78, 0.1);
@@ -366,7 +367,7 @@ export function furnish(batch, kind, x, y, z, seed, night, clock = { value: 0 })
         batch.add(pale, new THREE.CylinderGeometry(0.46, 0.46, 0.07, 14).translate(x, y + 0.8, z));
       } else {
         legs(w, 0.28, 0.78);
-        batch.box(kind === 'workbench' ? wood : top, x, y + 0.78, z, kind === 'workbench' ? 1.02 : 0.98, 0.1, 0.78);
+        batch.box(bench ? wood : top, x, y + 0.78, z, bench ? 1.02 : 0.98, 0.1, 0.78);
       }
       if (kind === 'desk') {
         batch.box(pale, x - 0.18, y + 0.88, z, 0.3, 0.02, 0.36);
@@ -374,6 +375,11 @@ export function furnish(batch, kind, x, y, z, seed, night, clock = { value: 0 })
       } else if (kind === 'workbench') {
         batch.box(common('flat', '#d9b27c'), x - 0.1, y + 0.88, z, 0.7, 0.06, 0.16);
         batch.box(iron, x + 0.3, y + 0.88, z + 0.2, 0.12, 0.12, 0.22);
+      } else if (kind === 'wheelbench') {
+        const lying = (geometry) => geometry.rotateX(Math.PI / 2).translate(x - 0.12, y + 0.92, z);
+        batch.add(common('metal', '#24242c'), lying(new THREE.TorusGeometry(0.28, 0.035, 6, 16)));
+        for (const turn of [0, 1, 2]) batch.add(common('metal', '#b9c0c6'), lying(new THREE.BoxGeometry(0.52, 0.02, 0.02).rotateZ(turn * Math.PI / 3)));
+        batch.box(common('metal', '#c8453b'), x + 0.34, y + 0.88, z + 0.1, 0.16, 0.14, 0.24);
       } else {
         batch.box(common('flat', '#d9655f'), x, y + 0.88, z, 0.13, 0.2, 0.13);
         batch.box(common('flat', '#5b8a4a'), x, y + 1.08, z, 0.2, 0.12, 0.16);
@@ -418,6 +424,22 @@ export function furnish(batch, kind, x, y, z, seed, night, clock = { value: 0 })
     case 'timber':
       for (let i = 0; i < 6; i++) batch.box(common('planks', '#c69a63'), x - 0.24 + (i % 3) * 0.24, y + Math.floor(i / 3) * 0.2, z, 0.2, 0.18, 0.96);
       break;
+    case 'bicycle':
+      bicycle(batch, x, y, z, '#2f7f86', { basket: true });
+      break;
+    case 'parkedbike': // stands along the side wall
+      bicycle(batch, x + 0.1, y, z, '#d79b35', { along: true });
+      break;
+    case 'bikestand':
+      batch.box(iron, x + 0.14, y, z - 0.12, 0.5, 0.05, 0.4);
+      batch.box(iron, x + 0.14, y, z - 0.12, 0.07, 1.15, 0.07);
+      bicycle(batch, x + 0.14, y + 0.5, z, '#c8453b');
+      break;
+    case 'tyres':
+      for (const [level, lean] of [0, 0.03, -0.02, 0.02].entries()) {
+        batch.add(common('metal', level % 2 ? '#30303a' : '#24242c'), new THREE.TorusGeometry(0.27, 0.07, 6, 16).rotateX(Math.PI / 2).translate(x + lean, y + 0.07 + level * 0.13, z + lean));
+      }
+      break;
     case 'plant': case 'planter': case 'flowers': {
       const pot = kind === 'plant' ? common('flat', '#b5653f') : common('planks', '#8a6a4a');
       batch.box(pot, x, y, z, kind === 'plant' ? 0.44 : 0.8, 0.4, 0.44);
@@ -428,6 +450,21 @@ export function furnish(batch, kind, x, y, z, seed, night, clock = { value: 0 })
     default:
       throw new Error(`Nobody has built a "${kind}" yet`);
   }
+}
+
+/** A bike side on, or along the depth of the room. */
+function bicycle(batch, x, y, z, colour, { basket = false, along = false } = {}) {
+  const tyre = common('metal', '#24242c'), frame = common('metal', colour), tan = common('flat', '#8a5a33');
+  const add = (material, geometry) => batch.add(material, (along ? geometry.rotateY(Math.PI / 2) : geometry).translate(x, y, z));
+  const bar = (material, atX, atY, w, h, d, tilt = 0) => add(material, new THREE.BoxGeometry(w, h, d).rotateZ(tilt).translate(atX, atY, 0));
+  for (const side of [-0.4, 0.4]) add(tyre, new THREE.TorusGeometry(0.28, 0.035, 6, 16).translate(side, 0.31, 0));
+  bar(frame, 0.05, 0.62, 0.62, 0.05, 0.05, 0.2);
+  bar(frame, -0.02, 0.42, 0.5, 0.05, 0.05, -0.75);
+  bar(frame, 0.36, 0.62, 0.05, 0.56, 0.05);
+  bar(tyre, 0.34, 0.925, 0.08, 0.05, 0.42);
+  bar(frame, -0.2, 0.57, 0.05, 0.34, 0.05);
+  bar(tan, -0.2, 0.775, 0.24, 0.07, 0.14);
+  if (basket) bar(tan, 0.5, 0.73, 0.24, 0.22, 0.32);
 }
 
 function loaves(batch, x, y, z, seed) {

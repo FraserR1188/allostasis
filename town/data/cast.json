@@ -7,10 +7,10 @@
       "weekend": [["05:20", "bakery", "work", "getting the ovens hot"], ["13:00", "terrace", "visit", "letting somebody else make lunch"], ["14:30", "pond", "visit", "watching the ducks"], ["16:30", "bakery", "work", "setting tomorrow's dough"], ["18:30", "pub", "visit", "stopping for one drink"], ["20:45", "bakery", "home", "asleep"]]
     },
     {
-      "name": "Noah", "job": "carpenter", "home": "flats",
+      "name": "Noah", "job": "bike mechanic", "home": "flats",
       "look": {"skin": "#e2b48c", "hair": "#8a5a33", "style": "short", "beard": "#8a5a33", "top": "#4f7d6b", "bottom": "#5b4a3c", "outfit": "dungarees"},
-      "weekday": [["07:20", "cafe", "visit", "having breakfast"], ["08:10", "workshop", "work", "at the workbench"], ["12:30", "square", "visit", "eating a sandwich"], ["13:10", "workshop", "work", "at the workbench"], ["17:30", "canalside", "visit", "looking at the boats"], ["18:30", "pub", "visit", "at the pub"], ["21:40", "flats", "home", "asleep"]],
-      "weekend": [["09:00", "allotment", "visit", "leaning on the fence"], ["11:00", "workshop", "work", "pottering"], ["14:00", "park", "visit", "in the park"], ["17:30", "pub", "visit", "at the pub"], ["22:00", "flats", "home", "asleep"]]
+      "weekday": [["07:20", "cafe", "visit", "having breakfast"], ["08:10", "workshop", "work", "mending a bike"], ["12:30", "square", "visit", "eating a sandwich"], ["13:10", "workshop", "work", "mending a bike"], ["17:30", "canalside", "visit", "looking at the boats"], ["18:30", "pub", "visit", "at the pub"], ["21:40", "flats", "home", "asleep"]],
+      "weekend": [["09:00", "allotment", "visit", "leaning on the fence"], ["11:00", "workshop", "work", "tinkering with an old bike"], ["14:00", "park", "visit", "in the park"], ["17:30", "pub", "visit", "at the pub"], ["22:00", "flats", "home", "asleep"]]
     },
     {
       "name": "Mrs Adeyemi", "job": "retired", "home": "house1",

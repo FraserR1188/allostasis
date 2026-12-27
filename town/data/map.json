@@ -1,5 +1,5 @@
 {
-  "name": "Maya's town",
+  "name": "Heronbridge",
   "width": 64,
   "depth": 36,
   "terrace": {
@@ -39,8 +39,8 @@
     },
     {
       "id": "workshop", "name": "Noah's workshop", "x": 19, "z": 13, "w": 6, "d": 5, "door": 1, "storeys": 1,
-      "wall": "planks", "colour": "#7f9a94", "trim": "#e9dcc0", "roof": "#5d4a40", "roof_shape": "side", "sign": "WORKSHOP", "shopfront": true,
-      "furniture": [["toolwall", 0, 0], ["toolwall", 1, 0], ["shelf", 3, 0], ["workbench", 1, 1], ["workbench", 2, 1], ["timber", 5, 0], ["timber", 5, 1], ["chair", 4, 3]],
+      "wall": "planks", "colour": "#7f9a94", "trim": "#e9dcc0", "roof": "#5d4a40", "roof_shape": "side", "sign": "BIKES", "shopfront": true,
+      "furniture": [["biketools", 0, 0], ["biketools", 1, 0], ["shelf", 3, 0], ["wheelbench", 1, 1], ["wheelbench", 2, 1], ["bikestand", 4, 0], ["tyres", 5, 0], ["parkedbike", 5, 1], ["chair", 4, 3]],
       "work": [[1, 2, "n"], [2, 2, "n"], [4, 1, "n"]], "visit": [[3, 2, "w"], [3, 3, "w"], [2, 3, "n"]]
     },
     {
@@ -121,7 +121,7 @@
     ["lamp", 8, 11], ["lamp", 16, 11], ["lamp", 29, 11], ["lamp", 35, 11], ["lamp", 47, 11], ["lamp", 57, 11],
     ["lamp", 18, 30], ["lamp", 30, 30], ["lamp", 42, 30],
     ["cafetable", 42, 23], ["cafetable", 46, 23], ["chair", 41, 23], ["chair", 43, 23], ["chair", 45, 23], ["chair", 47, 23],
-    ["crates", 18, 18], ["barrels", 25, 18], ["timber", 24, 18], ["flowers", 11, 18], ["flowers", 16, 18], ["planter", 40, 18], ["planter", 45, 18],
+    ["crates", 18, 18], ["tyres", 25, 18], ["bicycle", 24, 18], ["flowers", 11, 18], ["flowers", 16, 18], ["planter", 40, 18], ["planter", 45, 18],
     ["barrels", 48, 18], ["barrels", 54, 18], ["crates", 57, 18], ["crates", 62, 18], ["planter", 2, 18], ["planter", 8, 18], ["postbox", 28, 18],
     ["noticeboard", 36, 18], ["bicycle", 39, 18],
     ["flowers", 2, 7], ["flowers", 7, 7], ["flowers", 9, 7], ["flowers", 14, 7], ["planter", 28, 7], ["planter", 36, 7], ["planter", 39, 7], ["planter", 45, 7], ["flowers", 56, 7], ["flowers", 61, 7], ["bench", 22, 7],

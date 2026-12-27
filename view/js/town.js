@@ -318,7 +318,6 @@ export class Town {
           batch.box(common('planks', '#6f4a30'), cx, y + 1.62, cz, 1.1, 0.1, 0.34);
           for (const [a, b, colour] of [[-0.24, 0.95, '#f3ead6'], [0.05, 1.1, '#f0d27a'], [0.26, 0.88, '#a9cbd6'], [0, 0.82, '#f3ead6']]) batch.box(common('flat', colour), cx + a, y + b, cz + 0.045, 0.2, 0.24, 0.01);
           break;
-        case 'bicycle': bicycle(batch, cx, y, cz); break;
         default: furnish(batch, kind, cx, y, cz, index, this.night, this.clock);
       }
     });
@@ -456,18 +455,6 @@ function boat(batch, x, y, z, seed) {
   }
   for (const seat of [-0.5, 0.45]) batch.box(wood, x + seat, y + 0.26, z, 0.26, 0.05, 0.9);
   batch.add(wood, new THREE.BoxGeometry(1.9, 0.05, 0.07).rotateY(0.3).translate(x, y + 0.4, z));
-}
-
-function bicycle(batch, x, y, z) {
-  const tyre = common('metal', '#24242c'), frame = common('metal', '#2f7f86'), tan = common('flat', '#8a5a33');
-  for (const side of [-0.4, 0.4]) batch.add(tyre, new THREE.TorusGeometry(0.28, 0.035, 6, 16).translate(x + side, y + 0.31, z));
-  batch.add(frame, new THREE.BoxGeometry(0.62, 0.05, 0.05).rotateZ(0.2).translate(x + 0.05, y + 0.62, z));
-  batch.add(frame, new THREE.BoxGeometry(0.5, 0.05, 0.05).rotateZ(-0.75).translate(x - 0.02, y + 0.42, z));
-  batch.box(frame, x + 0.36, y + 0.34, z, 0.05, 0.56, 0.05);
-  batch.box(tyre, x + 0.34, y + 0.9, z, 0.08, 0.05, 0.42);
-  batch.box(frame, x - 0.2, y + 0.4, z, 0.05, 0.34, 0.05);
-  batch.box(tan, x - 0.2, y + 0.74, z, 0.24, 0.07, 0.14);
-  batch.box(tan, x + 0.5, y + 0.62, z, 0.24, 0.22, 0.32);
 }
 
 /** Water in flat pixel colours, with drifting highlights. */
