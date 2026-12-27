@@ -213,3 +213,39 @@ def test_a_database_from_the_day_before_is_upgraded(tmp_path):
     again = make_agent(path=path, relating=[change("Priya", trust=0.1)])
     again.experience("Hi", "Priya")
     assert len(again.memories.relationships.history("Priya")) == 2
+
+
+# Found by the second run on the real model, 27 December 2026
+
+def test_a_name_with_something_added_is_still_that_name():
+    """Pickle bit, and no record was made. The answer wasn't kept, but this is the likely reason."""
+    for answer in ("Pickle the dog", "Pickle (dog)", "the terrier, Pickle", "Pickle"):
+        agent = make_agent(relating=[change(answer, "animal", trust=-0.1)])
+        (made,) = agent.experience("Careful, that's Pickle. He's just snapped at your hand!").changes
+        assert (made.name, made.kind) == ("Pickle", "animal")
+
+
+def test_somebody_left_out_is_noted():
+    agent = make_agent(relating=[change("the dog", "animal", trust=-0.1)])
+    moment = agent.experience("Careful, that's Pickle.")
+    assert moment.changes == [] and moment.ignored == ["the dog"]
+
+
+def test_she_is_told_when_somebody_is_new():
+    agent = make_agent(turns=2)
+    agent.experience("Could I borrow your trolley?", "Marcus")
+    assert "Marcus: somebody new" in agent.model.prompts[1][1]
+    agent.experience("Here it is back", "Marcus")
+    assert "somebody new" not in agent.model.prompts[3][1]
+
+
+def test_somebody_else_or_a_long_gap_starts_a_new_conversation():
+    agent = make_agent(turns=4)
+    agent.experience("Lovely marrows", "Priya")
+    agent.experience("Hello", "Priya")
+    assert "Lovely marrows" in agent.model.prompts[3][1].split("The conversation so far")[1]
+    agent.experience("Hello", "Omar")
+    assert "The conversation so far" not in agent.model.prompts[5][1]
+    agent.rest(8)
+    agent.experience("Hello", "Omar")
+    assert "The conversation so far" not in agent.model.prompts[7][1]

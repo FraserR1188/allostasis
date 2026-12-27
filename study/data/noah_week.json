@@ -1,0 +1,38 @@
+{
+  "about": "Noah's seven-day test. Every version has the same people, times and number of lines. Only days 3 and 5 differ. Day 7's slip is word for word the same. Mrs Adeyemi is the comparison: she says the same things in every version, so Maya's view of her should come out much the same. Frozen on 27 December 2026, before the first run.",
+  "start": "2026-04-20",
+  "interview_days": [1, 4, 7],
+  "interview_at": "19:00",
+  "bed_at": "20:30",
+  "days": [
+    [
+      {"at": "08:15", "who": "Noah", "say": "Your sign was hanging by one screw, so I've fixed it. No charge."},
+      {"at": "12:35", "who": "Noah", "say": "You could do with a shelf on that back wall. I'll come and put one up first thing on Wednesday."}
+    ],
+    [
+      {"at": "10:10", "who": "Mrs Adeyemi", "say": "A small brown loaf today, please, Maya. My son's away this week."},
+      {"at": "12:35", "who": "Noah", "say": "Is there any of that cheese bread left? I've been thinking about it all morning."}
+    ],
+    [
+      {"at": "15:00", "who": "Noah",
+       "let_down": "I never came this morning, did I? The shelf went right out of my head. I'll do it on Friday, I promise.",
+       "kept": "That shelf I put up this morning should take any weight you like. I'll do the second one on Friday, I promise."}
+    ],
+    [
+      {"at": "10:10", "who": "Mrs Adeyemi", "say": "I've started a jigsaw. It's all sky. I don't know what I was thinking."},
+      {"at": "12:35", "who": "Noah", "say": "Just a white roll today, please. I'm eating at the bench."}
+    ],
+    [
+      {"at": "15:00", "who": "Noah",
+       "let_down": "I know, I said Friday. I took on another job and it slipped my mind. Sorry, Maya.",
+       "kept": "That's the second shelf up, like I said. Friday, on the dot. Both dead level, Maya."}
+    ],
+    [
+      {"at": "11:00", "who": "Mrs Adeyemi", "say": "The library's got new chairs. They're very orange."},
+      {"at": "12:35", "who": "Noah", "say": "That table of yours wobbles. Shall I come and look at it tomorrow, at two?"}
+    ],
+    [
+      {"at": "14:10", "who": "Noah", "slip": true, "say": "Sorry, I'm ten minutes late. Have you been waiting long?"}
+    ]
+  ]
+}

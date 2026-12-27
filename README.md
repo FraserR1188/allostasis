@@ -8,8 +8,9 @@ locally.
 | --- | --- |
 | `allostasis/` | The engine: one character's memories, body budget and relationships. It never uses the other folders, so you can lift it out for your own project. |
 | `town/` | The simulation: the map, the clock, the people and their days. |
-| `view/` | The HD-2D town in your browser. It only draws what the simulation wrote down. |
+| `view/` | Heronbridge, the HD-2D town, in your browser. It only draws what the simulation wrote down. |
 | `characters/` | Characters with minds. So far, Maya. |
+| `study/` | The experiments: the interview and Noah's seven-day test. |
 
 ## Run the town
 
@@ -103,9 +104,38 @@ server downloads and switches to it by itself; no restart needed.
 Maya's memories live in `runs/maya.db`. Add `--fresh` to the chat command
 to start again from her seed memories.
 
+## Run Noah's seven-day test
+
+It asks whether Maya's view of somebody changes because of what happened, and
+whether the relationship record is what makes the difference. With the model
+running in Terminal 1, in Terminal 2:
+
+```sh
+caffeinate -i uv run python -m study
+```
+
+`caffeinate -i` keeps the Mac awake. She lives the same week in three versions:
+Noah lets her down twice, the same with the record switched off, and Noah keeps his
+word. Each is repeated three times. Add `--repeats 1` for a shorter first look.
+Finished weeks are saved, so Ctrl+C is safe: it prints the command to carry on.
+
+In `runs/study/<run>/`:
+
+- `blind.md`: day 7 answers, without saying which had the record switched on. Read and
+  score this first.
+- `report.md`: whether the predictions held, the numbers, and every interview.
+- `key.json`: which answers were which.
+
+The week is in `study/data/noah_week.json` and the 35 questions are in
+`study/data/interview.json`. Both were frozen before the first run. Changing Maya
+because of what they show uses them up as a test, so write new ones after that.
+Being interviewed changes nothing: no memory is saved and her body doesn't move.
+
 ## How one moment works
 
-1. **Recall** the most similar memories (`memory.py`)
+1. **Recall** the most similar memories (`memory.py`). The search compares wording,
+   so each seed memory has `about` lines in the character file saying what it is
+   really about. They only help to find it; the model never sees them
 2. **Predict** what this will do to the body, from those memories alone, and start
    adjusting before knowing the answer (`body_budget.py`)
 3. **Appraise** what it actually does (first model call) and measure the surprise
@@ -131,11 +161,15 @@ trust, tension, and a sentence on how she sees them. Her starting records are in
   something she works out, so say so in any write-up.
 - At `/sleep` she rewrites the sentence for anyone something happened with. This
   stands in for the full nightly cycle.
+- A new conversation starts when somebody else speaks or an hour has passed. Before
+  that, what was said lately stays in view, whatever she remembers.
 - Records are one-way: how Maya sees Noah, not how he sees her.
 
 ## What is a guess
 
-The constants at the top of `BodyBudget` and `MIN_SIMILARITY` in `memory.py` are
+The constants at the top of `BodyBudget` and the two similarity limits in `memory.py` are
 starting points, not findings. So are `MAX_STEP` in `relationships.py` and
 `LINKED_LIMIT` in `memory.py`. Tune them before the experiments, then freeze them.
 Recall also slightly favours heavier memories, as set by each memory's `weight`.
+The `about` lines are written by hand, so they are a choice too: declare them, and
+don't write them from the scenes used in the experiments.

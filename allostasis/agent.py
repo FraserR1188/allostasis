@@ -11,7 +11,10 @@ from pathlib import Path
 from .body_budget import BodyBudget, Impact, clamp
 from .llm import ModelError
 from .memory import Memory, MemoryStore
-from .relationships import MAX_STEP, Change, Relationship, is_named_in
+from .relationships import MAX_STEP, Change, Relationship, name_in
+
+# After this long, or with somebody else, it is a new conversation.
+CONVERSATION_GAP = timedelta(hours=1)
 
 PRONOUNS = re.compile(r"\b(he|him|his|she|her|hers|they|them|their)\b", re.IGNORECASE)
 
@@ -31,6 +34,7 @@ class Moment:
     reply: str
     told: str = ""  # a new fact about themselves, if the reply gave one away
     changes: list = field(default_factory=list)  # what it did to their relationships
+    ignored: list = field(default_factory=list)  # who the model named, but who wasn't there
 
 
 APPRAISE = """You are the body of {name}, not their thoughts. {identity}
@@ -50,8 +54,16 @@ reply: what you say back to your friend, as natural speech that responds to what
 told: if the reply tells your friend something lasting about you that isn't listed below, such as a favourite or an opinion, put it here in under 12 words, starting with "I" or "My". Otherwise "".
 
 Your memories are private background, but you can tell a story from them in fresh words when asked. Never repeat their wording or your own earlier wording.
-You can have opinions and favourites of your own. But the people, pets and events in your life are only the ones in your memories or listed below. If you're asked about something that isn't there, don't make it up: be vague, joke, or turn the question round.
+You can have opinions and favourites of your own. But the people, pets and events in your life are only the ones in your memories or listed below. That includes your past with whoever you're talking to: never say they did something before, or usually do it, unless it is there. If you're asked about something that isn't there, don't make it up: be vague, joke, or turn the question round.
 Mind when things happen. If your friend describes something that is over, talk about it in the past tense."""
+
+INTERVIEW = """You are {name}. {identity}
+Somebody you trust is asking you some questions in private, to understand you better. Nothing you say goes any further.
+
+Answer only with JSON: {{"answer": "..."}}
+answer: what you say, in your own voice, in one to four sentences. Be honest, even if it isn't flattering to you or to somebody else. When you're asked why, say what happened that makes you think so.
+
+The people, pets and events in your life are only the ones in your memories or listed below. If you don't know something or don't know somebody, say so. Don't make it up."""
 
 RELATE = """You keep track of how {name} sees the people and animals in their life. {identity}
 For whoever the newest moment involves, say what they did, then what that changes.
@@ -88,6 +100,7 @@ class Agent:
         self.relationships = relationships  # False: leave them out, for comparison
         self.conversation = deque(maxlen=4)  # the last few (speaker, event, reply)
         self._last_involved = []  # who "he" or "she" would mean next
+        self._last_spoke = None
 
     @classmethod
     def load(cls, path, model, embed, db_path, clock=datetime.now, relationships=True):
@@ -99,6 +112,8 @@ class Agent:
                 seed = dict(seed)
                 impact = Impact(seed.pop("energy"), seed.pop("arousal"))
                 store.add(Memory(impact=impact, source="seed", **seed))
+        for seed in spec["memories"]:  # so edited lines reach a character already in use
+            store.set_about(seed["narrative"], seed.get("about", []))
         if len(store.relationships) == 0:
             for seed in spec.get("relationships", ()):
                 store.relationships.add(Relationship(**seed))
@@ -153,9 +168,30 @@ class Agent:
             self.budget = before
             raise
 
+    def answer(self, question):
+        """What they would say if asked, without it becoming part of their life.
+
+        Nothing is saved and the body doesn't move, so asking can't change them.
+        """
+        involved = self.memories.relationships.named_in(question) if self.relationships else []
+        recalled = self.memories.recall(question, who=involved)
+        answer = self.model.chat_json(
+            self._system(INTERVIEW),
+            f"{self._about_me()}This brings back:\n{self._history(recalled)}\n\n{self._about(involved)}"
+            f"It is {self._time()}. Your body right now: {self.budget.describe()}.\n\n"
+            f'The question: "{question}"',
+            ["answer"], lambda data: _filled(data["answer"]), temperature=0.4, max_tokens=250,
+        )
+        return answer, recalled
+
     def _experience(self, event, speaker):
         known = self.memories.relationships.get(speaker) if speaker else None
         speaker = known.name if known else speaker  # "noah" is still Noah
+        if self.conversation and (
+            speaker != self.conversation[-1][0] or self._now() - self._last_spoke > CONVERSATION_GAP
+        ):
+            self.conversation.clear()
+            self._last_involved = []
         involved = self._involved(event, speaker)
         recalled = self.memories.recall(event, who=involved)
 
@@ -170,10 +206,10 @@ class Agent:
         surprise = self.budget.feel(actual)
 
         meaning, feeling, reply, told = self._respond(event, speaker, involved, recalled)
-        changes = self._relate(event, speaker, involved, meaning, feeling)
+        changes, ignored = self._relate(event, speaker, involved, meaning, feeling)
         moment = Moment(
             event, recalled, predicted, actual, surprise,
-            self.budget.snapshot(), meaning, feeling, reply, told,
+            self.budget.snapshot(), meaning, feeling, reply, told, ignored=ignored,
         )
         # Nothing is saved until every model call has worked.
         who = list(dict.fromkeys([*involved, *(change.name for change in changes)]))
@@ -184,6 +220,7 @@ class Agent:
         if told:
             self.memories.add_fact(told)
         self.conversation.append((speaker, event, reply))
+        self._last_spoke = self._now()
         self._last_involved = [name for name in who if name != speaker]
         return moment
 
@@ -225,11 +262,6 @@ class Agent:
         )
 
     def _respond(self, event, speaker, involved, recalled):
-        history = "\n".join(
-            f"- {self._when(m)}: {m.narrative} (felt {', '.join(m.emotions)})"
-            for _, m in recalled
-        ) or "- nothing in particular"
-
         def validate(data):
             answer = tuple(str(data[key]).strip() for key in ("meaning", "feeling", "reply"))
             if not all(answer):
@@ -238,22 +270,33 @@ class Agent:
 
         return self.model.chat_json(
             self._system(RESPOND, company=speaker or "a friend you are fond of"),
-            f"{self._about_me()}This brings back:\n{history}\n\n{self._about(involved)}{self._conversation_so_far()}"
+            f"{self._about_me()}This brings back:\n{self._history(recalled)}\n\n"
+            f"{self._about(involved)}{self._conversation_so_far()}"
             f"It is {self._time()}. Your body right now: {self.budget.describe()}.\n\n"
             f'{speaker or "Your friend"} says: "{event}"',
             ["meaning", "feeling", "reply", "told"], validate, temperature=0.7, max_tokens=450,
         )
 
+    def _history(self, recalled):
+        return "\n".join(
+            f"- {self._when(m)}: {m.narrative} (felt {', '.join(m.emotions)})"
+            for _, m in recalled
+        ) or "- nothing in particular"
+
     def _relate(self, event, speaker, involved, meaning, feeling):
-        """What this moment changes in how they see whoever was in it."""
+        """What this moment changes in how they see whoever was in it.
+
+        Also returns the names that were left out, so a gap can be explained.
+        """
         if not self.relationships:
-            return []
+            return [], []
         records = self.memories.relationships
 
         def validate(data):
-            changes = {}
+            changes, ignored = {}, []
             for item in data["changes"]:
-                name = str(item["who"]).strip()
+                answer = str(item["who"]).strip()
+                name = answer if records.get(answer) else name_in(answer, event) or answer
                 known = records.get(name)
                 if speaker and name.lower() == speaker.lower():
                     name = speaker
@@ -261,17 +304,17 @@ class Agent:
                     name = known.name
                 # Only people who are really in the moment. "My mum" said by a
                 # friend is not this character's Mum.
-                if name not in involved and (known or not is_named_in(name, event)):
-                    continue
-                if name.lower() == self.name.lower():
+                there = name in involved or (not known and name_in(name, event))
+                if not there or name.lower() == self.name.lower():
+                    ignored.append(answer)
                     continue
                 changes[name] = Change(
                     name, "animal" if item.get("kind") == "animal" else "person",
                     *(_number(item.get(key, 0)) for key in ("warmth", "trust", "tension")),
                     did=str(item.get("did") or "").strip().rstrip("."))
-            return list(changes.values())
+            return list(changes.values()), ignored
 
-        changes = self.model.chat_json(
+        changes, ignored = self.model.chat_json(
             self._system(RELATE, step=MAX_STEP),
             f"{self._about(involved)}{self._conversation_so_far()}"
             f'The newest moment: {speaker or "a friend"} said to {self.name}: "{event}"\n'
@@ -281,12 +324,15 @@ class Agent:
         # Someone met for the first time gets a record even if nothing moved.
         if speaker and not records.get(speaker) and speaker not in [c.name for c in changes]:
             changes.append(Change(speaker))
-        return changes
+        return changes, ignored
 
     def _about(self, involved):
-        """How they see whoever is involved, or nothing if nobody known is."""
-        known = [self.memories.relationships.get(name) for name in involved]
-        lines = [f"- {relationship.describe()}" for relationship in known if relationship]
+        """How they see whoever is involved, or nothing if nobody is."""
+        lines = []
+        for name in involved:
+            relationship = self.memories.relationships.get(name)
+            lines.append(f"- {relationship.describe()}" if relationship else
+                         f"- {name}: somebody new. You have no past with them, so don't mention one.")
         if not lines:
             return ""
         return f"How {self.name} sees them, spoken to {self.name} as \"you\":\n" + "\n".join(lines) + "\n\n"
@@ -342,10 +388,14 @@ def _fact(value):
 
 
 def _view(data):
-    view = str(data["view"]).strip()
-    if not view:
-        raise ValueError("empty view")
-    return view
+    return _filled(data["view"])
+
+
+def _filled(value):
+    text = str(value or "").strip()
+    if not text:
+        raise ValueError("empty answer")
+    return text
 
 
 def _number(value):

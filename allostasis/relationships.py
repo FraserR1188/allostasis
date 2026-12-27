@@ -185,6 +185,21 @@ def is_named_in(name, text):
     return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text) is not None
 
 
+def name_in(answer, text):
+    """The name the model meant, if it is really in the text, else None.
+
+    Asked for "Pickle" it may write "Pickle the dog" or "the terrier, Pickle".
+    """
+    for run in re.findall(r"[^\W\d_][\w'\u2019.-]*(?:\s+[^\W\d_][\w'\u2019.-]*)*", answer):
+        words = run.split()
+        while words:
+            size = next((n for n in range(len(words), 0, -1) if is_named_in(" ".join(words[:n]), text)), 0)
+            if size:
+                return " ".join(words[:size])
+            words = words[1:]
+    return None
+
+
 def _mentions(text, name):
     return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE) is not None
 

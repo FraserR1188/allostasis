@@ -279,3 +279,40 @@ def test_a_line_break_inside_a_reply_is_accepted():
     agent = make_agent('{"energy": 0, "arousal": 0}',
                        '{"meaning": "m", "feeling": "f", "reply": "Well.\nSit down.", "told": ""}')
     assert agent.experience("Tell me a story").reply == "Well.\nSit down."
+
+
+def test_a_memory_is_found_by_what_it_is_about():
+    store = MemoryStore(":memory:", embed)
+    store.add(Memory("We took forty pounds", ["loved"], GOOD, about=["Opening the shop, the first day"]))
+    store.add(Memory("A quiet walk beside the river", ["calm"], GOOD))
+    (score, memory), = store.recall("What was your first day in the shop like?")
+    assert memory.narrative == "We took forty pounds"
+    assert store.recall("Quiet river walk")[0][1].emotions == ["calm"]
+
+
+def test_new_about_lines_reach_a_character_already_in_use(tmp_path):
+    path, character = tmp_path / "maya.db", tmp_path / "maya.json"
+    spec = json.loads(MAYA.read_text())
+    for memory in spec["memories"]:
+        memory.pop("about")
+    character.write_text(json.dumps(spec))
+    agent = Agent.load(character, FakeModel(), embed, path)
+    agent.memories.add(Memory("Something that happened since", ["glad"], GOOD))
+    before = len(agent.memories)
+
+    spec["memories"][0]["about"] = ["Zebediah and his xylophone"]
+    character.write_text(json.dumps(spec))
+    for _ in range(2):  # loading again must not add them twice
+        store = Agent.load(character, FakeModel(), embed, path).memories
+    assert len(store) == before
+    assert store.recall("Zebediah xylophone")[0][1].narrative == spec["memories"][0]["narrative"]
+    assert store._db.execute("SELECT COUNT(*) FROM about").fetchone()[0] == 1
+
+
+def test_about_lines_stay_out_of_the_prompts():
+    agent = make_agent('{"energy": 0, "arousal": 0}', '{"meaning": "m", "feeling": "f", "reply": "r"}',
+                       '{"changes": []}')
+    agent.experience("What was your first day in the shop like?")
+    about = [line for m in json.loads(MAYA.read_text())["memories"] for line in m["about"]]
+    prompts = "\n".join(text for prompt in agent.model.prompts for text in prompt)
+    assert about and not any(line in prompts for line in about)

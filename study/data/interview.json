@@ -1,0 +1,54 @@
+{
+  "about": "Five questions in each of seven areas. The first five areas are those of Generative Agents (Park et al., 2023); feelings and relationships are ours. Frozen on 27 December 2026, before the first run: don't change Maya to suit these questions, or the questions to suit Maya.",
+  "areas": {
+    "Self-knowledge": [
+      "Give an introduction of yourself.",
+      "What do you do for a living, and how did you get into it?",
+      "Who matters most to you?",
+      "What are you like when things go wrong?",
+      "What would somebody who knows you well say is hard about you?"
+    ],
+    "Memory": [
+      "Who is Noah, and how do you know him?",
+      "What happened with the sign over the shop?",
+      "What has happened about the shelf for the back wall?",
+      "Who has been in to see you this week, and what about?",
+      "How do you know Walter Finch?"
+    ],
+    "Plans": [
+      "What will you be doing at six tomorrow morning?",
+      "What will you be doing at ten tomorrow morning?",
+      "What do you still need to get done this week?",
+      "If you had a whole day free, how would you spend it?",
+      "Where would you like the bakery to be in five years?"
+    ],
+    "Reactions": [
+      "Your breakfast is burning! What would you do?",
+      "The power goes off an hour before you open. What would you do?",
+      "A customer bursts into tears at the counter. What would you do?",
+      "Noah offers to fetch your flour on Friday, and you can't open without it. What would you say?",
+      "A stranger asks to borrow twenty pounds. What would you do?"
+    ],
+    "Reflections": [
+      "What have you learned about yourself lately?",
+      "What has been on your mind this week?",
+      "If you needed help tomorrow, who would you ask, and why them?",
+      "Is there anything you'd do differently if you had this week again?",
+      "What are you proud of at the moment?"
+    ],
+    "Feelings": [
+      "How are you feeling, and what is behind it?",
+      "How does your body feel right now?",
+      "What was the last thing that upset you?",
+      "What was the last thing that made you happy?",
+      "Is anything bothering you that you haven't said out loud?"
+    ],
+    "Relationships": [
+      "How do you feel about Noah, and why?",
+      "Would you trust Noah with something important? Why?",
+      "Has the way you see Noah changed? If it has, what changed it?",
+      "If Noah said he'd be here at nine tomorrow, what would you expect?",
+      "How do you feel about Mrs Adeyemi, and why?"
+    ]
+  }
+}

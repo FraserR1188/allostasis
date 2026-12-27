@@ -1,6 +1,8 @@
 """What a character remembers.
 
 Memories are events: SQLite rows plus an embedding, searched by similarity.
+The search compares wording, so a memory can also carry a few "about" lines that
+say what it is really about. They are only used to find it, never shown to the model.
 Facts are things the character has said about themselves in conversation. They
 are few and always in view, so an answer given once stays the same.
 How they see other people and animals is in relationships.py.
@@ -18,6 +20,10 @@ from .relationships import Relationships
 # Below this, two texts are unrelated and the memory should not shape a prediction.
 # A starting guess for all-MiniLM-L6-v2: check it against real conversations.
 MIN_SIMILARITY = 0.3
+
+# The bar is higher for "about" lines. They are short and general, and at 0.3 a
+# plain "hello" or "how are you?" was enough to bring back something painful.
+MIN_ABOUT_SIMILARITY = 0.38
 
 # Extra memories recalled because they are about whoever is involved.
 LINKED_LIMIT = 2
@@ -38,6 +44,11 @@ CREATE TABLE IF NOT EXISTS memories (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     embedding BLOB NOT NULL
 );
+CREATE TABLE IF NOT EXISTS about (
+    memory_id INTEGER NOT NULL REFERENCES memories (id),
+    text TEXT NOT NULL,
+    embedding BLOB NOT NULL
+);
 CREATE TABLE IF NOT EXISTS facts (
     id INTEGER PRIMARY KEY,
     text TEXT NOT NULL UNIQUE COLLATE NOCASE
@@ -56,6 +67,7 @@ class Memory:
     weight: float = 0.5  # 0 to 1: how strongly it pulls when recalled
     source: str = "lived"
     who: list[str] = field(default_factory=list)  # people and animals involved
+    about: list[str] = field(default_factory=list)  # other ways in, for recall only
     id: int | None = None
 
 
@@ -85,7 +97,8 @@ class MemoryStore:
         return self._db.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
 
     def add(self, memory):
-        vector = np.asarray(self._embed(memory.narrative), dtype=np.float32)
+        vector = self._vector(memory.narrative)
+        about = [(text, self._vector(text).tobytes()) for text in memory.about]
         with self._db:
             cursor = self._db.execute(
                 "INSERT INTO memories (narrative, age, emotions, impact_energy,"
@@ -98,8 +111,31 @@ class MemoryStore:
                     memory.weight, memory.source, json.dumps(memory.who), vector.tobytes(),
                 ),
             )
-        memory.id = cursor.lastrowid
+            memory.id = cursor.lastrowid
+            self._add_about(memory.id, about)
         return memory
+
+    def set_about(self, narrative, about):
+        """Give a seed memory these "about" lines, if it doesn't have them already."""
+        rows = self._db.execute(
+            "SELECT id FROM memories WHERE source = 'seed' AND narrative = ?", (narrative,)).fetchall()
+        for row in rows:
+            saved = self._db.execute(
+                "SELECT text FROM about WHERE memory_id = ? ORDER BY rowid", (row["id"],))
+            if [line["text"] for line in saved] == list(about):
+                continue
+            lines = [(text, self._vector(text).tobytes()) for text in about]
+            with self._db:
+                self._db.execute("DELETE FROM about WHERE memory_id = ?", (row["id"],))
+                self._add_about(row["id"], lines)
+
+    def _add_about(self, memory_id, lines):
+        self._db.executemany(
+            "INSERT INTO about (memory_id, text, embedding) VALUES (?, ?, ?)",
+            [(memory_id, text, vector) for text, vector in lines])
+
+    def _vector(self, text):
+        return np.asarray(self._embed(text), dtype=np.float32)
 
     def tag_seed(self, narrative, who):
         """Say who a seed memory involves, for one saved before that was recorded."""
@@ -126,17 +162,26 @@ class MemoryStore:
     def recall(self, text, limit=3, who=()):
         """The memories most like this moment, as (score, memory), best first.
 
-        Similarity decides; weight nudges, so a formative memory beats a
+        Similarity decides, to the memory or to any of its "about" lines,
+        whichever is closer. Weight nudges, so a formative memory beats a
         trivial one that is about equally similar.
 
         If someone is involved, up to LINKED_LIMIT more memories of them come
         too, however little the wording matches. Those count as only just
         similar, and the newest wins a tie.
         """
-        query = np.asarray(self._embed(text), dtype=np.float32)
+        query = self._vector(text)
+        about = {}
+        for row in self._db.execute("SELECT memory_id, embedding FROM about"):
+            similarity = float(query @ np.frombuffer(row["embedding"], dtype=np.float32))
+            if similarity >= MIN_ABOUT_SIMILARITY:
+                about[row["memory_id"]] = max(similarity, about.get(row["memory_id"], 0))
         scored, linked = [], []
         for row in self._db.execute("SELECT * FROM memories"):
-            similarity = float(query @ np.frombuffer(row["embedding"], dtype=np.float32))
+            similarity = max(
+                float(query @ np.frombuffer(row["embedding"], dtype=np.float32)),
+                about.get(row["id"], 0),
+            )
             pull = 0.5 + 0.5 * row["weight"]
             if similarity >= MIN_SIMILARITY:
                 scored.append((similarity * pull, _to_memory(row)))

@@ -62,7 +62,7 @@ class ScriptedMind:
 
 def test_the_engine_never_uses_the_town():
     for path in (ROOT / "allostasis").glob("*.py"):
-        assert not re.search(r"^\s*(from|import)\s+(town|view)\b", path.read_text(), re.M), path
+        assert not re.search(r"^\s*(from|import)\s+(town|view|study)\b", path.read_text(), re.M), path
 
 
 # The map

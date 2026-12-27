@@ -79,8 +79,8 @@ RELATIONSHIPS = {
     "Somebody else's family": ["My mum's driving me up the wall."],
 }
 
-# Not tuned on. Read these to see if the tuning carried over to other people and
-# other kinds of moment. Once she is adjusted because of one, it is used up.
+# Untuned until 27 December 2026, when two problems seen here were fixed: Pickle
+# wasn't recorded, and she made up a past with Marcus. So these are used up too.
 FRESH = {
     "Borrowed and brought back": [
         "Could I borrow your big trolley till tonight?",
@@ -139,6 +139,8 @@ def describe(moment, seconds, speaker=None):
         f"- {c.name} ({c.did or 'was there'}): warmth {c.warmth:+.2f}, trust {c.trust:+.2f}, tension {c.tension:+.2f}"
         for c in moment.changes
     ]
+    if moment.ignored:
+        lines.append(f"- named but not recorded: {', '.join(moment.ignored)}")
     lines += [f"- recalled [{score:.2f}]: {m.narrative}" for score, m in moment.recalled]
     return "\n".join([*lines, f"- took {seconds:.1f}s", ""])
 
